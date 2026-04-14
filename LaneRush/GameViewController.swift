@@ -49,6 +49,7 @@ final class GameViewController: UIViewController {
         let title: String
         let subtitle: String
         let detailText: String
+        let price: Int
     }
 
     private let sceneView = SCNView()
@@ -91,24 +92,92 @@ final class GameViewController: UIViewController {
     private var menuGlowBars: [UIView] = []
     private var menuMode: MenuMode = .start
     private var startMenuSection: StartMenuSection = .home
+    private var coinBalance = 0
+    private var ownedGarageVehicleIndices: Set<Int> = [0]
+    private var hasAwardedCoinsForCurrentRun = false
     private var selectedGarageVehicleIndex = 0
     private var garagePreviewVehicleIndex = 0
+    private let coinBalanceDefaultsKey = "economy.coinBalance"
+    private let ownedGarageVehiclesDefaultsKey = "economy.ownedGarageVehicleIndices"
     private let garageSelectionDefaultsKey = "garage.selectedVehicleIndex"
     private let garageVehicles: [GarageVehicle] = [
         GarageVehicle(
+            title: "CITY HATCH",
+            subtitle: "Short urban hatchback for quick lane changes.",
+            detailText: "CLASS  Hatchback\nPRICE  Free\nSTYLE  Compact city body",
+            price: 0
+        ),
+        GarageVehicle(
+            title: "STREET SEDAN",
+            subtitle: "Balanced everyday sedan with a clean low profile.",
+            detailText: "CLASS  Sedan\nPRICE  180 coins\nSTYLE  Smooth city shell",
+            price: 180
+        ),
+        GarageVehicle(
             title: "METRO SPORT",
-            subtitle: "Compact street racer for quick city runs.",
-            detailText: "BODY  Sport sedan\nLOOK  Gloss black shell\nMODE  Ready for the next race"
+            subtitle: "Sharp low sports car built for fast tunnel runs.",
+            detailText: "CLASS  Sports coupe\nPRICE  340 coins\nSTYLE  Bold aero body",
+            price: 340
+        ),
+        GarageVehicle(
+            title: "SUNSET ROADSTER",
+            subtitle: "Open roadster silhouette with a sleek front line.",
+            detailText: "CLASS  Roadster\nPRICE  520 coins\nSTYLE  Light fast frame",
+            price: 520
+        ),
+        GarageVehicle(
+            title: "IRON MUSCLE",
+            subtitle: "Heavy muscle body with a raw classic street stance.",
+            detailText: "CLASS  Muscle car\nPRICE  690 coins\nSTYLE  Wide hood and deep rear",
+            price: 690
+        ),
+        GarageVehicle(
+            title: "TWIN MUSCLE",
+            subtitle: "Second-gen muscle machine with a tougher race shell.",
+            detailText: "CLASS  Muscle GT\nPRICE  840 coins\nSTYLE  Long body and power trim",
+            price: 840
         ),
         GarageVehicle(
             title: "NIGHT SUV",
-            subtitle: "Large urban cruiser with a heavy silhouette.",
-            detailText: "BODY  Luxury SUV\nLOOK  Tall stance and dark trim\nMODE  Ready for the next race"
+            subtitle: "Tall street SUV with a steady wide stance.",
+            detailText: "CLASS  SUV\nPRICE  990 coins\nSTYLE  Elevated body and dark trim",
+            price: 990
         ),
         GarageVehicle(
-            title: "NEON X",
-            subtitle: "Futuristic concept car with a sharp profile.",
-            detailText: "BODY  Future hypercar\nLOOK  Clean neon-inspired lines\nMODE  Ready for the next race"
+            title: "URBAN PICKUP",
+            subtitle: "Pickup shell with extra mass and a rugged rear bed.",
+            detailText: "CLASS  Pickup\nPRICE  1180 coins\nSTYLE  Utility body and raised ride",
+            price: 1180
+        ),
+        GarageVehicle(
+            title: "CITY TAXI",
+            subtitle: "Bright taxi favorite that stands out in the lane pack.",
+            detailText: "CLASS  Taxi sedan\nPRICE  1390 coins\nSTYLE  Service body and roof light",
+            price: 1390
+        ),
+        GarageVehicle(
+            title: "PATROL SEDAN",
+            subtitle: "Pursuit sedan with police trim and a hard front face.",
+            detailText: "CLASS  Patrol sedan\nPRICE  1980 coins\nSTYLE  Light bar and interceptor body",
+            price: 1980
+        ),
+        GarageVehicle(
+            title: "ROYAL LIMO",
+            subtitle: "Long luxury limousine with an extended premium shell.",
+            detailText: "CLASS  Limousine\nPRICE  2280 coins\nSTYLE  Elite stretch body",
+            price: 2280
+        ),
+        GarageVehicle(
+            title: "PATROL SPORT",
+            subtitle: "Fast police sports car built for aggressive pursuit runs.",
+            detailText: "CLASS  Police sports\nPRICE  2580 coins\nSTYLE  Pursuit aero trim",
+            price: 2580
+        ),
+        GarageVehicle(
+            title: "TITAN MONSTER",
+            subtitle: "Huge lifted truck with oversized tires and a wild stance.",
+            detailText: "CLASS  Monster truck\nPRICE  3180 coins\nSTYLE  Tall ride and giant wheels",
+            price: 3180
         ),
     ]
 
@@ -144,6 +213,7 @@ final class GameViewController: UIViewController {
     private func presentInitialScene() {
         scoreLabel.text = "Score 0"
         scoreLabel.isHidden = true
+        restoreEconomyState()
         restoreGarageSelection()
         showStartMenu(section: .home)
     }
@@ -535,12 +605,12 @@ final class GameViewController: UIViewController {
     private func showStartMenu(section: StartMenuSection = .home) {
         menuMode = .start
         startMenuSection = section
-        if section == .garage {
+        if section == .garage || section == .shop {
             garagePreviewVehicleIndex = selectedGarageVehicleIndex
         }
         scoreLabel.isHidden = true
         centerStartButton.isHidden = section != .home
-        garageControlsStackView.isHidden = section != .garage
+        garageControlsStackView.isHidden = !(section == .garage || section == .shop)
         actionButtonStackView.isHidden = true
         setShortcutButtonsHidden(section != .home)
         menuOverlayView.isHidden = false
@@ -569,6 +639,12 @@ final class GameViewController: UIViewController {
             return
         }
 
+        if startMenuSection == .shop {
+            updateShopContent()
+            updateShortcutButtonStates()
+            return
+        }
+
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = true
         menuSubtitleLabel.isHidden = false
@@ -583,7 +659,47 @@ final class GameViewController: UIViewController {
         updateShortcutButtonStates()
     }
 
+    private func updateShopContent() {
+        menuEyebrowLabel.isHidden = false
+        garagePreviewContainerView.isHidden = false
+        menuSubtitleLabel.isHidden = false
+        menuDetailContainerView.isHidden = false
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = false
+
+        guard !garageVehicles.isEmpty else {
+            menuEyebrowLabel.text = "SHOP"
+            menuTitleLabel.text = "UNAVAILABLE"
+            menuSubtitleLabel.text = "No vehicles are configured for the shop."
+            menuDetailLabel.text = "Add garage vehicle data to populate the catalog."
+            menuFooterLabel.text = "Balance: \(coinBalance) coins"
+            garagePreviousButton.isEnabled = false
+            garageSelectButton.isEnabled = false
+            garageNextButton.isEnabled = false
+            garagePreviewSceneView.scene = nil
+            return
+        }
+
+        let clampedPreviewIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
+        garagePreviewVehicleIndex = clampedPreviewIndex
+        let vehicle = garageVehicles[clampedPreviewIndex]
+        let isOwned = isVehicleOwned(at: clampedPreviewIndex)
+        let canBuy = canPurchaseVehicle(at: clampedPreviewIndex)
+
+        menuEyebrowLabel.text = "SHOP"
+        menuTitleLabel.text = vehicle.title
+        menuSubtitleLabel.text = vehicle.subtitle
+        menuDetailLabel.text = vehicle.detailText
+        menuFooterLabel.text = "Balance: \(coinBalance) coins • Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
+
+        garagePreviousButton.isEnabled = garageVehicles.count > 1
+        garageNextButton.isEnabled = garageVehicles.count > 1
+        updateGaragePreview()
+        updateShopActionButton(isOwned: isOwned, canBuy: canBuy, price: vehicle.price)
+    }
+
     private func showGameOverMenu(score: Int) {
+        applyRunRewardIfNeeded(for: score)
         menuMode = .gameOver(score: score)
         scoreLabel.isHidden = true
         centerStartButton.isHidden = true
@@ -616,9 +732,93 @@ final class GameViewController: UIViewController {
 
         let savedIndex = UserDefaults.standard.integer(forKey: garageSelectionDefaultsKey)
         let clampedIndex = max(0, min(garageVehicles.count - 1, savedIndex))
+        ensureVehicleOwnership(for: clampedIndex)
         selectedGarageVehicleIndex = clampedIndex
         garagePreviewVehicleIndex = clampedIndex
         gameScene.setSelectedGarageVehicle(index: clampedIndex)
+    }
+
+    private func restoreEconomyState() {
+        coinBalance = max(0, UserDefaults.standard.integer(forKey: coinBalanceDefaultsKey))
+
+        let savedOwnedIndices = (UserDefaults.standard.array(forKey: ownedGarageVehiclesDefaultsKey) as? [Int] ?? [])
+            .filter { garageVehicles.indices.contains($0) }
+        ownedGarageVehicleIndices = Set(savedOwnedIndices)
+        ownedGarageVehicleIndices.insert(0)
+        saveOwnedGarageVehicles()
+        saveCoinBalance()
+    }
+
+    private func saveCoinBalance() {
+        UserDefaults.standard.set(coinBalance, forKey: coinBalanceDefaultsKey)
+    }
+
+    private func saveOwnedGarageVehicles() {
+        UserDefaults.standard.set(Array(ownedGarageVehicleIndices).sorted(), forKey: ownedGarageVehiclesDefaultsKey)
+    }
+
+    private func ensureVehicleOwnership(for index: Int) {
+        guard garageVehicles.indices.contains(index) else {
+            return
+        }
+
+        ownedGarageVehicleIndices.insert(index)
+        saveOwnedGarageVehicles()
+    }
+
+    private func grantCoins(_ amount: Int) {
+        guard amount > 0 else {
+            return
+        }
+
+        coinBalance += amount
+        saveCoinBalance()
+    }
+
+    private func coinReward(for score: Int) -> Int {
+        guard score > 0 else {
+            return 0
+        }
+
+        return max(12, score / 8)
+    }
+
+    private func applyRunRewardIfNeeded(for score: Int) {
+        guard !hasAwardedCoinsForCurrentRun else {
+            return
+        }
+
+        hasAwardedCoinsForCurrentRun = true
+        grantCoins(coinReward(for: score))
+    }
+
+    private func resetRunRewardState() {
+        hasAwardedCoinsForCurrentRun = false
+    }
+
+    private func isVehicleOwned(at index: Int) -> Bool {
+        ownedGarageVehicleIndices.contains(index)
+    }
+
+    private func canPurchaseVehicle(at index: Int) -> Bool {
+        guard garageVehicles.indices.contains(index) else {
+            return false
+        }
+
+        return !isVehicleOwned(at: index) && coinBalance >= garageVehicles[index].price
+    }
+
+    @discardableResult
+    private func purchaseVehicle(at index: Int) -> Bool {
+        guard canPurchaseVehicle(at: index) else {
+            return false
+        }
+
+        coinBalance -= garageVehicles[index].price
+        ownedGarageVehicleIndices.insert(index)
+        saveCoinBalance()
+        saveOwnedGarageVehicles()
+        return true
     }
 
     private func updateGarageContent() {
@@ -645,17 +845,22 @@ final class GameViewController: UIViewController {
         let clampedPreviewIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
         garagePreviewVehicleIndex = clampedPreviewIndex
         let vehicle = garageVehicles[clampedPreviewIndex]
-        let isSelected = clampedPreviewIndex == selectedGarageVehicleIndex
+        let isOwned = isVehicleOwned(at: clampedPreviewIndex)
+        let isSelected = isOwned && clampedPreviewIndex == selectedGarageVehicleIndex
 
         menuEyebrowLabel.text = "GARAGE"
         menuTitleLabel.text = vehicle.title
-        menuSubtitleLabel.text = vehicle.subtitle
-        menuFooterLabel.text = "Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
+        menuSubtitleLabel.text = isOwned
+            ? vehicle.subtitle
+            : "\(vehicle.subtitle)\nUnlock this car in Shop for \(vehicle.price) coins."
+        menuFooterLabel.text = isOwned
+            ? "Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
+            : "Locked • \(vehicle.price) coins"
 
         garagePreviousButton.isEnabled = garageVehicles.count > 1
         garageNextButton.isEnabled = garageVehicles.count > 1
         updateGaragePreview()
-        updateGarageSelectButton(isSelected: isSelected)
+        updateGarageSelectButton(isOwned: isOwned, isSelected: isSelected)
     }
 
     private func updateGaragePreview() {
@@ -681,20 +886,68 @@ final class GameViewController: UIViewController {
         button.transform = selected ? CGAffineTransform(scaleX: 1.04, y: 1.04) : .identity
     }
 
-    private func updateGarageSelectButton(isSelected: Bool) {
+    private func updateGarageSelectButton(isOwned: Bool, isSelected: Bool) {
         guard var configuration = garageSelectButton.configuration else {
             return
         }
 
         var titleAttributes = AttributeContainer()
         titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
-        configuration.attributedTitle = AttributedString(isSelected ? "SELECTED" : "USE", attributes: titleAttributes)
-        configuration.image = UIImage(systemName: isSelected ? "checkmark.circle.fill" : "checkmark")
-        configuration.baseBackgroundColor = isSelected ? UIColor.systemGreen : .white
-        configuration.baseForegroundColor = isSelected ? .white : UIColor(white: 0.05, alpha: 1)
+        let title = isSelected ? "SELECTED" : (isOwned ? "USE" : "LOCKED")
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+        configuration.image = UIImage(systemName: isSelected ? "checkmark.circle.fill" : (isOwned ? "checkmark" : "lock.fill"))
+        configuration.baseBackgroundColor = isSelected ? UIColor.systemGreen : (isOwned ? .white : UIColor.white.withAlphaComponent(0.07))
+        configuration.baseForegroundColor = isSelected ? .white : (isOwned ? UIColor(white: 0.05, alpha: 1) : .white)
         garageSelectButton.configuration = configuration
-        garageSelectButton.layer.borderWidth = 0
-        garageSelectButton.layer.borderColor = UIColor.clear.cgColor
+        garageSelectButton.isEnabled = isOwned
+        garageSelectButton.alpha = isOwned ? 1 : 0.65
+        garageSelectButton.layer.borderWidth = isOwned ? 0 : 1
+        garageSelectButton.layer.borderColor = isOwned ? UIColor.clear.cgColor : UIColor.white.withAlphaComponent(0.18).cgColor
+    }
+
+    private func updateShopActionButton(isOwned: Bool, canBuy: Bool, price: Int) {
+        guard var configuration = garageSelectButton.configuration else {
+            return
+        }
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+
+        let title: String
+        let imageName: String
+        let backgroundColor: UIColor
+        let foregroundColor: UIColor
+        let isEnabled: Bool
+
+        if isOwned {
+            title = "OWNED"
+            imageName = "checkmark.circle.fill"
+            backgroundColor = UIColor.systemGreen
+            foregroundColor = .white
+            isEnabled = false
+        } else if canBuy {
+            title = "BUY \(price)"
+            imageName = "cart.fill.badge.plus"
+            backgroundColor = .white
+            foregroundColor = UIColor(white: 0.05, alpha: 1)
+            isEnabled = true
+        } else {
+            title = "NEED \(price)"
+            imageName = "lock.fill"
+            backgroundColor = UIColor.white.withAlphaComponent(0.07)
+            foregroundColor = .white
+            isEnabled = false
+        }
+
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+        configuration.image = UIImage(systemName: imageName)
+        configuration.baseBackgroundColor = backgroundColor
+        configuration.baseForegroundColor = foregroundColor
+        garageSelectButton.configuration = configuration
+        garageSelectButton.isEnabled = isEnabled
+        garageSelectButton.alpha = isEnabled || isOwned ? 1 : 0.65
+        garageSelectButton.layer.borderWidth = (isOwned || canBuy) ? 0 : 1
+        garageSelectButton.layer.borderColor = (isOwned || canBuy) ? UIColor.clear.cgColor : UIColor.white.withAlphaComponent(0.18).cgColor
     }
 
     private func applyMenuVisualStyle() {
@@ -706,6 +959,7 @@ final class GameViewController: UIViewController {
 
         switch menuMode {
         case .start:
+            let isVehicleSection = startMenuSection == .garage || startMenuSection == .shop
             accentColor = menuAccentColor
             accentGlowColor = menuAccentGlowColor
             cardColor = menuCardColor
@@ -716,13 +970,13 @@ final class GameViewController: UIViewController {
             menuTitleLabel.textColor = .white
             menuTitleLabel.font = startMenuSection == .home
                 ? UIFont.systemFont(ofSize: 58, weight: .black)
-                : (startMenuSection == .garage ? UIFont.systemFont(ofSize: 38, weight: .black) : UIFont.systemFont(ofSize: 50, weight: .black))
-            menuTitleLabel.numberOfLines = startMenuSection == .garage ? 2 : 1
+                : (isVehicleSection ? UIFont.systemFont(ofSize: 38, weight: .black) : UIFont.systemFont(ofSize: 50, weight: .black))
+            menuTitleLabel.numberOfLines = isVehicleSection ? 2 : 1
             menuEyebrowLabel.font = startMenuSection == .home
                 ? UIFont.monospacedSystemFont(ofSize: 11, weight: .bold)
                 : UIFont.monospacedSystemFont(ofSize: 13, weight: .bold)
             menuSubtitleLabel.textColor = UIColor.white.withAlphaComponent(0.80)
-            menuSubtitleLabel.font = UIFont.systemFont(ofSize: startMenuSection == .garage ? 17 : 19, weight: .semibold)
+            menuSubtitleLabel.font = UIFont.systemFont(ofSize: isVehicleSection ? 17 : 19, weight: .semibold)
             menuDetailLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
             menuDetailContainerView.backgroundColor = UIColor.white.withAlphaComponent(0.04)
             menuDetailContainerView.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
@@ -834,6 +1088,7 @@ final class GameViewController: UIViewController {
             }
 
             self.scoreLabel.text = "Score 0"
+            self.resetRunRewardState()
 
             switch self.menuMode {
             case .start:
@@ -881,6 +1136,7 @@ final class GameViewController: UIViewController {
             return
         }
 
+        resetRunRewardState()
         menuOverlayView.isHidden = true
         scoreLabel.isHidden = false
         startMenuSection = .home
@@ -947,6 +1203,19 @@ final class GameViewController: UIViewController {
     @objc
     private func handleGarageSelectButtonTap() {
         guard !garageVehicles.isEmpty else {
+            return
+        }
+
+        if startMenuSection == .shop {
+            guard purchaseVehicle(at: garagePreviewVehicleIndex) else {
+                return
+            }
+
+            updateStartMenuContent()
+            return
+        }
+
+        guard isVehicleOwned(at: garagePreviewVehicleIndex) else {
             return
         }
 

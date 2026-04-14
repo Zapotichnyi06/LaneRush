@@ -1,0 +1,75 @@
+# File produced by Open Asset Import Library (http://www.assimp.sf.net)
+# (assimp v6.0.0)
+
+newmtl body yellow
+Kd 1.00000012 0.617206752 0.0466650911
+Ka 0 0 0
+Ks 1.00000012 0.617206752 0.0466650911
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl body white
+Kd 1.00000012 0.947306693 1.00000012
+Ka 0 0 0
+Ks 1.00000012 0.947306693 1.00000012
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl windows
+Kd 0.0953074917 0.11697071 0.187820807
+Ka 0 0 0
+Ks 0.0953074917 0.11697071 0.187820807
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl rear lights
+Kd 0.323143274 0.0018211623 0.0144438455
+Ka 0 0 0
+Ks 0.323143274 0.0018211623 0.0144438455
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl headlights
+Kd 0.658375084 0.623960555 0.791298211
+Ka 0 0 0
+Ks 0.658375084 0.623960555 0.791298211
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl body black
+Kd 0.000910581497 0 0
+Ka 0 0 0
+Ks 0.000910581497 0 0
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl tires
+Kd 0.000910581497 0 0
+Ka 0 0 0
+Ks 0.000910581497 0 0
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+
+newmtl wheels
+Kd 0.658375084 0.623960555 0.791298211
+Ka 0 0 0
+Ks 0.658375084 0.623960555 0.791298211
+Ke 0 0 0
+Tf 0 0 0
+d 1
+illum 1
+

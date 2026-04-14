@@ -27,6 +27,19 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         case jump
     }
 
+    private enum GarageVehicleSource {
+        case imported(Int)
+        case primitiveSport
+        case primitiveTruck
+    }
+
+    private struct GarageVehicleAppearance {
+        let source: GarageVehicleSource
+        let primaryColor: UIColor
+        let secondaryColor: UIColor
+        let glowColor: UIColor
+    }
+
     private let cameraNode = SCNNode()
     private let worldNode = SCNNode()
     private let trackNode = SCNNode()
@@ -77,37 +90,89 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         resource: "zombie_jump",
         subdirectory: "MetroAssets/HorrorCharacter"
     )
-    private lazy var playerSedanTemplate = loadImportedNode(
-        resource: "sedan-sports",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var hatchbackTemplate = loadImportedVehicleNode(
+        resource: "rgs-hatchback",
+        subdirectory: "MetroAssets/RGSVehicles/hatchback"
     )
-    private lazy var playerLuxurySUVTemplate = loadImportedNode(
-        resource: "suv-luxury",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var sedanTemplate = loadImportedVehicleNode(
+        resource: "rgs-sedan",
+        subdirectory: "MetroAssets/RGSVehicles/sedan"
     )
-    private lazy var playerFutureRaceTemplate = loadImportedNode(
-        resource: "race-future",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var sportsTemplate = loadImportedVehicleNode(
+        resource: "rgs-sports",
+        subdirectory: "MetroAssets/RGSVehicles/sports"
     )
-    private lazy var taxiTemplate = loadImportedNode(
-        resource: "taxi",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var roadsterTemplate = loadImportedVehicleNode(
+        resource: "rgs-roadster",
+        subdirectory: "MetroAssets/RGSVehicles/roadster"
     )
-    private lazy var policeCarTemplate = loadImportedNode(
-        resource: "police",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var muscleTemplate = loadImportedVehicleNode(
+        resource: "rgs-muscle",
+        subdirectory: "MetroAssets/RGSVehicles/muscle"
     )
-    private lazy var vanTemplate = loadImportedNode(
-        resource: "van",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var muscleTwoTemplate = loadImportedVehicleNode(
+        resource: "rgs-muscle-2",
+        subdirectory: "MetroAssets/RGSVehicles/muscle-2"
     )
-    private lazy var ambulanceTemplate = loadImportedNode(
-        resource: "ambulance",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var suvTemplate = loadImportedVehicleNode(
+        resource: "rgs-suv",
+        subdirectory: "MetroAssets/RGSVehicles/suv"
     )
-    private lazy var suvTemplate = loadImportedNode(
-        resource: "suv",
-        subdirectory: "MetroAssets/Vehicles"
+    private lazy var pickupTemplate = loadImportedVehicleNode(
+        resource: "rgs-pickup",
+        subdirectory: "MetroAssets/RGSVehicles/pickup"
+    )
+    private lazy var taxiTemplate = loadImportedVehicleNode(
+        resource: "rgs-taxi",
+        subdirectory: "MetroAssets/RGSVehicles/taxi"
+    )
+    private lazy var policeSedanTemplate = loadImportedVehicleNode(
+        resource: "rgs-police-sedan",
+        subdirectory: "MetroAssets/RGSVehicles/police-sedan"
+    )
+    private lazy var limousineTemplate = loadImportedVehicleNode(
+        resource: "rgs-limousine",
+        subdirectory: "MetroAssets/RGSVehicles/limousine"
+    )
+    private lazy var policeSportsTemplate = loadImportedVehicleNode(
+        resource: "rgs-police-sports",
+        subdirectory: "MetroAssets/RGSVehicles/police-sports"
+    )
+    private lazy var monsterTruckTemplate = loadImportedVehicleNode(
+        resource: "rgs-monster-truck",
+        subdirectory: "MetroAssets/RGSVehicles/monster-truck"
+    )
+    private lazy var ambulanceTemplate = loadImportedVehicleNode(
+        resource: "rgs-ambulance",
+        subdirectory: "MetroAssets/RGSVehicles/ambulance"
+    )
+    private lazy var busTemplate = loadImportedVehicleNode(
+        resource: "rgs-bus",
+        subdirectory: "MetroAssets/RGSVehicles/bus"
+    )
+    private lazy var firetruckTemplate = loadImportedVehicleNode(
+        resource: "rgs-firetruck",
+        subdirectory: "MetroAssets/RGSVehicles/firetruck"
+    )
+    private lazy var policeMuscleTemplate = loadImportedVehicleNode(
+        resource: "rgs-police-muscle",
+        subdirectory: "MetroAssets/RGSVehicles/police-muscle"
+    )
+    private lazy var policeSUVTemplate = loadImportedVehicleNode(
+        resource: "rgs-police-suv",
+        subdirectory: "MetroAssets/RGSVehicles/police-suv"
+    )
+    private lazy var truckTemplate = loadImportedVehicleNode(
+        resource: "rgs-truck",
+        subdirectory: "MetroAssets/RGSVehicles/truck"
+    )
+    private lazy var truckWithTrailerTemplate = loadImportedVehicleNode(
+        resource: "rgs-truck-with-trailer",
+        subdirectory: "MetroAssets/RGSVehicles/truck-with-trailer"
+    )
+    private lazy var vanTemplate = loadImportedVehicleNode(
+        resource: "rgs-van",
+        subdirectory: "MetroAssets/RGSVehicles/van"
     )
 
     private var floorSegmentNodes: [SCNNode] = []
@@ -162,6 +227,22 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private let playerPoseBlendDuration: TimeInterval = 0.10
     private let playerCarScale = SCNVector3(1.18, 1.18, 1.18)
     private let trafficCarScale = SCNVector3(1.12, 1.12, 1.12)
+    private let importedVehicleTemplateScale: Float = 0.005
+    private let garageVehicleAppearances: [GarageVehicleAppearance] = [
+        GarageVehicleAppearance(source: .imported(0), primaryColor: UIColor(red: 0.16, green: 0.18, blue: 0.22, alpha: 1), secondaryColor: UIColor(red: 0.20, green: 0.22, blue: 0.26, alpha: 1), glowColor: UIColor(red: 0.78, green: 0.80, blue: 0.86, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(1), primaryColor: UIColor(red: 0.18, green: 0.20, blue: 0.24, alpha: 1), secondaryColor: UIColor(red: 0.28, green: 0.30, blue: 0.34, alpha: 1), glowColor: UIColor(red: 0.84, green: 0.74, blue: 0.48, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(2), primaryColor: UIColor(red: 0.06, green: 0.18, blue: 0.30, alpha: 1), secondaryColor: UIColor(red: 0.20, green: 0.28, blue: 0.36, alpha: 1), glowColor: UIColor(red: 0.24, green: 0.72, blue: 1.0, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(3), primaryColor: UIColor(red: 0.88, green: 0.42, blue: 0.18, alpha: 1), secondaryColor: UIColor(red: 0.18, green: 0.18, blue: 0.20, alpha: 1), glowColor: UIColor(red: 1.0, green: 0.84, blue: 0.34, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(4), primaryColor: UIColor(red: 0.22, green: 0.16, blue: 0.16, alpha: 1), secondaryColor: UIColor(red: 0.94, green: 0.94, blue: 0.96, alpha: 1), glowColor: UIColor(red: 0.34, green: 0.54, blue: 1.0, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(5), primaryColor: UIColor(red: 0.40, green: 0.12, blue: 0.10, alpha: 1), secondaryColor: UIColor(red: 0.20, green: 0.20, blue: 0.22, alpha: 1), glowColor: UIColor(red: 0.94, green: 0.28, blue: 0.24, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(6), primaryColor: UIColor(red: 0.30, green: 0.34, blue: 0.38, alpha: 1), secondaryColor: UIColor(red: 0.18, green: 0.18, blue: 0.20, alpha: 1), glowColor: UIColor(red: 0.70, green: 0.76, blue: 0.86, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(7), primaryColor: UIColor(red: 0.54, green: 0.28, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.24, green: 0.24, blue: 0.26, alpha: 1), glowColor: UIColor(red: 0.96, green: 0.76, blue: 0.34, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(8), primaryColor: UIColor(red: 0.90, green: 0.70, blue: 0.16, alpha: 1), secondaryColor: UIColor(red: 0.18, green: 0.18, blue: 0.22, alpha: 1), glowColor: UIColor(red: 0.98, green: 0.86, blue: 0.46, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(9), primaryColor: UIColor(red: 0.12, green: 0.12, blue: 0.16, alpha: 1), secondaryColor: UIColor(red: 0.92, green: 0.94, blue: 0.98, alpha: 1), glowColor: UIColor(red: 0.42, green: 0.56, blue: 1.0, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(10), primaryColor: UIColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.94, green: 0.92, blue: 0.90, alpha: 1), glowColor: UIColor(red: 0.98, green: 0.78, blue: 0.46, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(11), primaryColor: UIColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.92, green: 0.94, blue: 1.0, alpha: 1), glowColor: UIColor(red: 0.30, green: 0.54, blue: 1.0, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(12), primaryColor: UIColor(red: 0.16, green: 0.18, blue: 0.12, alpha: 1), secondaryColor: UIColor(red: 0.26, green: 0.28, blue: 0.22, alpha: 1), glowColor: UIColor(red: 1.0, green: 0.70, blue: 0.22, alpha: 1)),
+    ]
 
     private var playerGroundY: Float {
         usesVehiclePlayer ? 0 : playerBaseY
@@ -316,12 +397,11 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     func setSelectedGarageVehicle(index: Int) {
-        let templates = garageVehicleTemplates
-        guard !templates.isEmpty else {
+        guard !garageVehicleAppearances.isEmpty else {
             return
         }
 
-        let clampedIndex = max(0, min(templates.count - 1, index))
+        let clampedIndex = max(0, min(garageVehicleAppearances.count - 1, index))
         guard clampedIndex != selectedGarageVehicleIndex else {
             return
         }
@@ -781,6 +861,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             trafficNode.scale = trafficCarScale
             trafficNode.position = SCNVector3(0, 0.28, 0)
             trafficNode.eulerAngles = SCNVector3(0, Float.pi, 0)
+            // Imported vehicles from the pack have uneven pivots, so a fixed
+            // hit radius feels more honest than stretching collision by bounds.
             return (trafficNode, 2.05)
         }
 
@@ -898,6 +980,21 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         return containerNode
     }
 
+    private func loadImportedVehicleNode(resource: String, subdirectory: String) -> SCNNode? {
+        guard let importedNode = loadImportedNode(resource: resource, subdirectory: subdirectory) else {
+            return nil
+        }
+
+        let wrapperNode = SCNNode()
+        importedNode.scale = SCNVector3(
+            importedVehicleTemplateScale,
+            importedVehicleTemplateScale,
+            importedVehicleTemplateScale
+        )
+        wrapperNode.addChildNode(importedNode)
+        return wrapperNode
+    }
+
     private func styleTunnelSurfaceNode(_ node: SCNNode) {
         visit(node: node) { currentNode in
             guard let geometry = currentNode.geometry else {
@@ -971,42 +1068,84 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     private var garageVehicleTemplates: [SCNNode] {
-        [playerSedanTemplate, playerLuxurySUVTemplate, playerFutureRaceTemplate].compactMap { $0 }
+        [
+            hatchbackTemplate,
+            sedanTemplate,
+            sportsTemplate,
+            roadsterTemplate,
+            muscleTemplate,
+            muscleTwoTemplate,
+            suvTemplate,
+            pickupTemplate,
+            taxiTemplate,
+            policeSedanTemplate,
+            limousineTemplate,
+            policeSportsTemplate,
+            monsterTruckTemplate,
+        ]
+        .compactMap { $0 }
     }
 
     private var trafficVehicleTemplates: [SCNNode] {
-        [taxiTemplate, policeCarTemplate, vanTemplate, ambulanceTemplate, suvTemplate].compactMap { $0 }
+        let roadOnlyTemplates: [SCNNode?] = [
+            ambulanceTemplate,
+            busTemplate,
+            busTemplate,
+            firetruckTemplate,
+            policeMuscleTemplate,
+            policeSUVTemplate,
+            truckTemplate,
+            truckWithTrailerTemplate,
+            vanTemplate,
+            busTemplate,
+        ]
+
+        return garageVehicleTemplates + roadOnlyTemplates.compactMap { $0 }
+    }
+
+    private func garageVehicleAppearance(at index: Int) -> GarageVehicleAppearance {
+        let clampedIndex = max(0, min(garageVehicleAppearances.count - 1, index))
+        return garageVehicleAppearances[clampedIndex]
+    }
+
+    private func makeGarageVehicleNode(for index: Int, scale: SCNVector3, isPlayer: Bool) -> SCNNode {
+        let appearance = garageVehicleAppearance(at: index)
+
+        switch appearance.source {
+        case .imported(let templateIndex):
+            let templates = garageVehicleTemplates
+            guard !templates.isEmpty else {
+                return makePrimitiveCarNode(color: appearance.primaryColor)
+            }
+
+            let resolvedTemplateIndex = max(0, min(templates.count - 1, templateIndex))
+            let node = templates[resolvedTemplateIndex].clone()
+            styleVehicleNode(node, isPlayer: isPlayer, appearance: appearance)
+            node.scale = scale
+            return node
+        case .primitiveSport:
+            let node = makePrimitiveCarNode(color: appearance.primaryColor)
+            node.scale = scale
+            return node
+        case .primitiveTruck:
+            let node = makePrimitiveTruckNode(color: appearance.primaryColor)
+            node.scale = scale
+            return node
+        }
     }
 
     private func makeGaragePreviewVehicleNode(index: Int) -> SCNNode {
-        let templates = garageVehicleTemplates
-        if !templates.isEmpty {
-            let clampedIndex = max(0, min(templates.count - 1, index))
-            let previewNode = templates[clampedIndex].clone()
-            styleVehicleNode(previewNode, isPlayer: true)
-            previewNode.scale = SCNVector3(playerCarScale.x * 1.34, playerCarScale.y * 1.34, playerCarScale.z * 1.34)
-            return previewNode
-        }
-
-        let fallbackNode = makePrimitiveCarNode(color: UIColor(red: 0.58, green: 0.08, blue: 0.08, alpha: 1))
-        fallbackNode.scale = SCNVector3(1.52, 1.52, 1.52)
-        return fallbackNode
+        makeGarageVehicleNode(
+            for: index,
+            scale: SCNVector3(playerCarScale.x * 1.34, playerCarScale.y * 1.34, playerCarScale.z * 1.34),
+            isPlayer: true
+        )
     }
 
     private func configureVehiclePlayer() -> Bool {
-        let templates = garageVehicleTemplates
-        guard !templates.isEmpty else {
-            return false
-        }
-
-        let vehicleIndex = max(0, min(templates.count - 1, selectedGarageVehicleIndex))
-        let playerTemplate = templates[vehicleIndex]
-
         usesVehiclePlayer = true
-        let playerCarNode = playerTemplate.clone()
-        styleVehicleNode(playerCarNode, isPlayer: true)
-        playerCarNode.scale = playerCarScale
-        playerCarNode.position = SCNVector3(0, 0, 0)
+        let playerCarNode = makeGarageVehicleNode(for: selectedGarageVehicleIndex, scale: playerCarScale, isPlayer: true)
+        playerCarNode.position = SCNVector3Zero
         playerCarNode.eulerAngles = SCNVector3(0, Float.pi, 0)
         playerBodyNode.addChildNode(playerCarNode)
         return true
@@ -1052,19 +1191,127 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         return containerNode
     }
 
-    private func styleVehicleNode(_ node: SCNNode, isPlayer: Bool) {
+    private func makePrimitiveTruckNode(color: UIColor) -> SCNNode {
+        let containerNode = SCNNode()
+
+        let chassisGeometry = SCNBox(width: 1.9, height: 0.42, length: 3.8, chamferRadius: 0.10)
+        chassisGeometry.firstMaterial?.lightingModel = .physicallyBased
+        chassisGeometry.firstMaterial?.diffuse.contents = color
+        chassisGeometry.firstMaterial?.roughness.contents = 0.78
+        chassisGeometry.firstMaterial?.metalness.contents = 0.14
+        let chassisNode = SCNNode(geometry: chassisGeometry)
+        chassisNode.position = SCNVector3(0, 0.30, 0.08)
+        containerNode.addChildNode(chassisNode)
+
+        let cabinGeometry = SCNBox(width: 1.34, height: 0.86, length: 1.1, chamferRadius: 0.08)
+        cabinGeometry.firstMaterial?.lightingModel = .physicallyBased
+        cabinGeometry.firstMaterial?.diffuse.contents = UIColor(red: 0.20, green: 0.22, blue: 0.26, alpha: 1)
+        cabinGeometry.firstMaterial?.roughness.contents = 0.40
+        let cabinNode = SCNNode(geometry: cabinGeometry)
+        cabinNode.position = SCNVector3(0, 0.76, 0.92)
+        containerNode.addChildNode(cabinNode)
+
+        let cargoGeometry = SCNBox(width: 1.62, height: 0.92, length: 1.78, chamferRadius: 0.06)
+        cargoGeometry.firstMaterial?.lightingModel = .physicallyBased
+        cargoGeometry.firstMaterial?.diffuse.contents = UIColor(red: 0.84, green: 0.86, blue: 0.90, alpha: 1)
+        cargoGeometry.firstMaterial?.roughness.contents = 0.88
+        let cargoNode = SCNNode(geometry: cargoGeometry)
+        cargoNode.position = SCNVector3(0, 0.78, -0.66)
+        containerNode.addChildNode(cargoNode)
+
+        let wheelGeometry = SCNCylinder(radius: 0.25, height: 0.24)
+        wheelGeometry.firstMaterial?.lightingModel = .physicallyBased
+        wheelGeometry.firstMaterial?.diffuse.contents = UIColor(white: 0.07, alpha: 1)
+        wheelGeometry.firstMaterial?.roughness.contents = 0.96
+        let wheelOffsets: [SCNVector3] = [
+            SCNVector3(-0.98, 0.18, 1.12),
+            SCNVector3(0.98, 0.18, 1.12),
+            SCNVector3(-0.98, 0.18, 0.10),
+            SCNVector3(0.98, 0.18, 0.10),
+            SCNVector3(-0.98, 0.18, -1.18),
+            SCNVector3(0.98, 0.18, -1.18),
+        ]
+        for offset in wheelOffsets {
+            let wheelNode = SCNNode(geometry: wheelGeometry.copy() as? SCNGeometry)
+            wheelNode.position = offset
+            wheelNode.eulerAngles = SCNVector3(Float.pi / 2, 0, 0)
+            containerNode.addChildNode(wheelNode)
+        }
+
+        return containerNode
+    }
+
+    private func styleVehicleNode(_ node: SCNNode, isPlayer: Bool, appearance: GarageVehicleAppearance? = nil) {
+        let shouldForceOpaqueTraffic = !isPlayer && appearance == nil
+
         visit(node: node) { currentNode in
             guard let geometry = currentNode.geometry else {
                 return
             }
 
+            let usesImportedTexture: Bool
+            if let appearance {
+                switch appearance.source {
+                case .imported:
+                    usesImportedTexture = true
+                case .primitiveSport, .primitiveTruck:
+                    usesImportedTexture = false
+                }
+            } else {
+                usesImportedTexture = false
+            }
+
             for material in geometry.materials {
+                let materialName = material.name?.lowercased() ?? ""
+                let isWheelMaterial = materialName.contains("wheel")
+                    || materialName.contains("tire")
+                    || materialName.contains("rim")
+                    || materialName.contains("rubber")
+                let isGlassMaterial = materialName.contains("glass")
+                    || materialName.contains("window")
+                    || materialName.contains("windscreen")
+                let isLightMaterial = materialName.contains("light")
+                    || materialName.contains("lamp")
+                    || materialName.contains("head")
+                    || materialName.contains("tail")
+
                 material.lightingModel = .physicallyBased
                 material.roughness.contents = isPlayer ? 0.52 : 0.62
                 material.metalness.contents = isPlayer ? 0.22 : 0.14
-                material.emission.contents = isPlayer
-                    ? UIColor(red: 0.05, green: 0.02, blue: 0.02, alpha: 0.06)
-                    : UIColor(red: 0.01, green: 0.01, blue: 0.01, alpha: 0.02)
+                material.transparency = shouldForceOpaqueTraffic ? 1.0 : material.transparency
+                material.transparent.contents = UIColor.white
+                material.transparencyMode = .aOne
+                material.blendMode = .alpha
+                material.writesToDepthBuffer = true
+                material.readsFromDepthBuffer = true
+
+                if let appearance {
+                    if usesImportedTexture {
+                        material.emission.contents = isPlayer
+                            ? UIColor(white: 0.02, alpha: 0.03)
+                            : UIColor(white: 0.01, alpha: 0.02)
+                        continue
+                    }
+
+                    if isWheelMaterial {
+                        material.diffuse.contents = UIColor(white: 0.08, alpha: 1)
+                        material.emission.contents = UIColor.clear
+                    } else if isGlassMaterial {
+                        material.diffuse.contents = appearance.secondaryColor
+                        material.emission.contents = UIColor.clear
+                        material.roughness.contents = 0.36
+                        material.metalness.contents = 0.10
+                    } else {
+                        material.diffuse.contents = appearance.primaryColor
+                        material.emission.contents = isLightMaterial
+                            ? appearance.glowColor.withAlphaComponent(isPlayer ? 0.72 : 0.36)
+                            : appearance.glowColor.withAlphaComponent(isPlayer ? 0.10 : 0.04)
+                    }
+                } else {
+                    material.emission.contents = isPlayer
+                        ? UIColor(red: 0.05, green: 0.02, blue: 0.02, alpha: 0.06)
+                        : UIColor(red: 0.01, green: 0.01, blue: 0.01, alpha: 0.02)
+                }
             }
         }
     }
