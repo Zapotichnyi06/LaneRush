@@ -120,6 +120,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var currentLaneIndex = 1
     private var isJumping = false
     private var isGameOver = false
+    private var isAwaitingStart = true
     private var lastUpdateTime: TimeInterval = 0
     private var spawnAccumulator: TimeInterval = 0
     private var nextSpawnInterval: TimeInterval = 1.0
@@ -130,6 +131,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var currentPlayerPose: PlayerPose = .idle
     private var usesPoseDrivenPlayer = false
     private var usesVehiclePlayer = false
+    private var selectedGarageVehicleIndex = 0
     private var playerBodyRestY: Float = 0.95
     private var playerBodyRunLowY: Float = 0.90
     private var playerBodyRunHighY: Float = 0.98
@@ -169,6 +171,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         super.init()
         buildScene()
         restart()
+        isAwaitingStart = true
     }
 
     required init?(coder: NSCoder) {
@@ -184,7 +187,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         let deltaTime = min(time - lastUpdateTime, 1.0 / 20.0)
         lastUpdateTime = time
 
-        guard !isGameOver else {
+        guard !isAwaitingStart, !isGameOver else {
             updateCamera()
             return
         }
@@ -226,7 +229,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     func movePlayerLane(direction: Int) {
-        guard !isGameOver else {
+        guard !isAwaitingStart, !isGameOver else {
             return
         }
 
@@ -269,7 +272,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             return
         }
 
-        guard !isGameOver, !isJumping else {
+        guard !isAwaitingStart, !isGameOver, !isJumping else {
             return
         }
 
@@ -303,6 +306,30 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         playerRootNode.runAction(.sequence([moveUp, moveDown, finish]), forKey: "jump")
     }
 
+    func startGame() {
+        guard isAwaitingStart else {
+            return
+        }
+
+        isAwaitingStart = false
+        lastUpdateTime = 0
+    }
+
+    func setSelectedGarageVehicle(index: Int) {
+        let templates = garageVehicleTemplates
+        guard !templates.isEmpty else {
+            return
+        }
+
+        let clampedIndex = max(0, min(templates.count - 1, index))
+        guard clampedIndex != selectedGarageVehicleIndex else {
+            return
+        }
+
+        selectedGarageVehicleIndex = clampedIndex
+        buildPlayer()
+    }
+
     func restart() {
         activeObstacles.forEach { $0.node.removeFromParentNode() }
         activeObstacles.removeAll()
@@ -310,6 +337,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         currentLaneIndex = 1
         isJumping = false
         isGameOver = false
+        isAwaitingStart = false
         lastUpdateTime = 0
         spawnAccumulator = 0
         distanceTravelled = 0
@@ -333,6 +361,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
         resetTrack()
         resetSideProps()
+        restoreExhaustSmokeIfNeeded()
         startPlayerRunLoop()
 
         DispatchQueue.main.async { [weak self] in
@@ -894,9 +923,13 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     private func configureVehiclePlayer() -> Bool {
-        guard let playerTemplate = garageVehicleTemplates.first else {
+        let templates = garageVehicleTemplates
+        guard !templates.isEmpty else {
             return false
         }
+
+        let vehicleIndex = max(0, min(templates.count - 1, selectedGarageVehicleIndex))
+        let playerTemplate = templates[vehicleIndex]
 
         usesVehiclePlayer = true
         let playerCarNode = playerTemplate.clone()
@@ -973,6 +1006,34 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         exhaustSmokeSystem = smokeSystem
         exhaustSmokeNode = exhaustNode
         playerRootNode.addChildNode(exhaustNode)
+    }
+
+    private func stopExhaustSmoke() {
+        guard let exhaustSmokeNode, let exhaustSmokeSystem else {
+            return
+        }
+
+        exhaustSmokeNode.removeParticleSystem(exhaustSmokeSystem)
+        self.exhaustSmokeSystem = nil
+    }
+
+    private func restoreExhaustSmokeIfNeeded() {
+        guard usesVehiclePlayer else {
+            return
+        }
+
+        if exhaustSmokeNode == nil {
+            addExhaustSmoke()
+            return
+        }
+
+        guard exhaustSmokeSystem == nil else {
+            return
+        }
+
+        let smokeSystem = makeExhaustSmokeSystem()
+        exhaustSmokeNode?.addParticleSystem(smokeSystem)
+        exhaustSmokeSystem = smokeSystem
     }
 
     private func makeExhaustSmokeSystem() -> SCNParticleSystem {
@@ -1215,6 +1276,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         isGameOver = true
+        stopExhaustSmoke()
         playerRootNode.removeAction(forKey: "jump")
         playerBodyNode.removeAction(forKey: "runBounce")
         playerHeadNode.removeAction(forKey: "runBounce")
