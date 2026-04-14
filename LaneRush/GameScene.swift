@@ -370,6 +370,12 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
     }
 
+    func returnToMenu() {
+        restart()
+        isAwaitingStart = true
+        lastUpdateTime = 0
+    }
+
     private func buildScene() {
         let tunnelFog = UIColor(red: 0.03, green: 0.04, blue: 0.05, alpha: 1)
         background.contents = tunnelFog
