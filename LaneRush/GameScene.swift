@@ -330,6 +330,56 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         buildPlayer()
     }
 
+    func makeGaragePreviewScene(index: Int) -> SCNScene {
+        let previewScene = SCNScene()
+
+        let ambientLightNode = SCNNode()
+        let ambientLight = SCNLight()
+        ambientLight.type = .ambient
+        ambientLight.intensity = 220
+        ambientLight.color = UIColor(white: 0.82, alpha: 1)
+        ambientLightNode.light = ambientLight
+        previewScene.rootNode.addChildNode(ambientLightNode)
+
+        let keyLightNode = SCNNode()
+        let keyLight = SCNLight()
+        keyLight.type = .directional
+        keyLight.intensity = 760
+        keyLight.color = UIColor(white: 0.96, alpha: 1)
+        keyLightNode.light = keyLight
+        keyLightNode.eulerAngles = SCNVector3(-0.75, 0.55, 0)
+        previewScene.rootNode.addChildNode(keyLightNode)
+
+        let rimLightNode = SCNNode()
+        let rimLight = SCNLight()
+        rimLight.type = .omni
+        rimLight.intensity = 280
+        rimLight.color = UIColor(red: 0.72, green: 0.76, blue: 0.84, alpha: 1)
+        rimLightNode.light = rimLight
+        rimLightNode.position = SCNVector3(-3.4, 2.4, 2.6)
+        previewScene.rootNode.addChildNode(rimLightNode)
+
+        let cameraNode = SCNNode()
+        let camera = SCNCamera()
+        camera.fieldOfView = 36
+        camera.wantsHDR = true
+        camera.zFar = 80
+        cameraNode.camera = camera
+        cameraNode.position = SCNVector3(0, 1.8, 8.2)
+        cameraNode.eulerAngles = SCNVector3(-0.18, 0, 0)
+        previewScene.rootNode.addChildNode(cameraNode)
+
+        let previewNode = makeGaragePreviewVehicleNode(index: index)
+        previewNode.position = SCNVector3(0, -0.55, 0)
+        previewNode.eulerAngles = SCNVector3(0, Float.pi * 0.82, 0)
+        let spinAction = SCNAction.rotateBy(x: 0, y: CGFloat(Float.pi * 2), z: 0, duration: 6.0)
+        spinAction.timingMode = .linear
+        previewNode.runAction(.repeatForever(spinAction))
+        previewScene.rootNode.addChildNode(previewNode)
+
+        return previewScene
+    }
+
     func restart() {
         activeObstacles.forEach { $0.node.removeFromParentNode() }
         activeObstacles.removeAll()
@@ -926,6 +976,21 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
     private var trafficVehicleTemplates: [SCNNode] {
         [taxiTemplate, policeCarTemplate, vanTemplate, ambulanceTemplate, suvTemplate].compactMap { $0 }
+    }
+
+    private func makeGaragePreviewVehicleNode(index: Int) -> SCNNode {
+        let templates = garageVehicleTemplates
+        if !templates.isEmpty {
+            let clampedIndex = max(0, min(templates.count - 1, index))
+            let previewNode = templates[clampedIndex].clone()
+            styleVehicleNode(previewNode, isPlayer: true)
+            previewNode.scale = SCNVector3(playerCarScale.x * 1.34, playerCarScale.y * 1.34, playerCarScale.z * 1.34)
+            return previewNode
+        }
+
+        let fallbackNode = makePrimitiveCarNode(color: UIColor(red: 0.58, green: 0.08, blue: 0.08, alpha: 1))
+        fallbackNode.scale = SCNVector3(1.52, 1.52, 1.52)
+        return fallbackNode
     }
 
     private func configureVehiclePlayer() -> Bool {

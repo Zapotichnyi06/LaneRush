@@ -45,6 +45,12 @@ final class GameViewController: UIViewController {
         }
     }
 
+    private struct GarageVehicle {
+        let title: String
+        let subtitle: String
+        let detailText: String
+    }
+
     private let sceneView = SCNView()
     private let scoreLabel = UILabel()
     private let menuOverlayView = UIView()
@@ -56,10 +62,17 @@ final class GameViewController: UIViewController {
     private let menuStateIconImageView = UIImageView()
     private let menuEyebrowLabel = UILabel()
     private let menuTitleLabel = UILabel()
+    private let garagePreviewContainerView = UIView()
+    private let garagePreviewSceneView = SCNView()
     private let menuSubtitleLabel = UILabel()
     private let menuDetailContainerView = UIView()
     private let menuDetailLabel = UILabel()
     private let menuFooterLabel = UILabel()
+    private let garageControlsStackView = UIStackView()
+    private let garageNavigationStackView = UIStackView()
+    private let garagePreviousButton = UIButton(type: .system)
+    private let garageSelectButton = UIButton(type: .system)
+    private let garageNextButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
     private let recordsButton = UIButton(type: .system)
     private let garageButton = UIButton(type: .system)
@@ -78,6 +91,26 @@ final class GameViewController: UIViewController {
     private var menuGlowBars: [UIView] = []
     private var menuMode: MenuMode = .start
     private var startMenuSection: StartMenuSection = .home
+    private var selectedGarageVehicleIndex = 0
+    private var garagePreviewVehicleIndex = 0
+    private let garageSelectionDefaultsKey = "garage.selectedVehicleIndex"
+    private let garageVehicles: [GarageVehicle] = [
+        GarageVehicle(
+            title: "METRO SPORT",
+            subtitle: "Compact street racer for quick city runs.",
+            detailText: "BODY  Sport sedan\nLOOK  Gloss black shell\nMODE  Ready for the next race"
+        ),
+        GarageVehicle(
+            title: "NIGHT SUV",
+            subtitle: "Large urban cruiser with a heavy silhouette.",
+            detailText: "BODY  Luxury SUV\nLOOK  Tall stance and dark trim\nMODE  Ready for the next race"
+        ),
+        GarageVehicle(
+            title: "NEON X",
+            subtitle: "Futuristic concept car with a sharp profile.",
+            detailText: "BODY  Future hypercar\nLOOK  Clean neon-inspired lines\nMODE  Ready for the next race"
+        ),
+    ]
 
     override func loadView() {
         view = sceneView
@@ -111,6 +144,7 @@ final class GameViewController: UIViewController {
     private func presentInitialScene() {
         scoreLabel.text = "Score 0"
         scoreLabel.isHidden = true
+        restoreGarageSelection()
         showStartMenu(section: .home)
     }
 
@@ -191,6 +225,23 @@ final class GameViewController: UIViewController {
         menuTitleLabel.adjustsFontSizeToFitWidth = true
         menuTitleLabel.minimumScaleFactor = 0.72
 
+        garagePreviewContainerView.translatesAutoresizingMaskIntoConstraints = false
+        garagePreviewContainerView.backgroundColor = .clear
+        garagePreviewContainerView.layer.cornerRadius = 0
+        garagePreviewContainerView.layer.borderWidth = 0
+        garagePreviewContainerView.layer.borderColor = UIColor.clear.cgColor
+        garagePreviewContainerView.clipsToBounds = false
+        garagePreviewContainerView.isHidden = true
+
+        garagePreviewSceneView.translatesAutoresizingMaskIntoConstraints = false
+        garagePreviewSceneView.backgroundColor = .clear
+        garagePreviewSceneView.isPlaying = true
+        garagePreviewSceneView.rendersContinuously = true
+        garagePreviewSceneView.autoenablesDefaultLighting = false
+        garagePreviewSceneView.antialiasingMode = .multisampling4X
+        garagePreviewSceneView.allowsCameraControl = false
+        garagePreviewContainerView.addSubview(garagePreviewSceneView)
+
         menuSubtitleLabel.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
         menuSubtitleLabel.textColor = UIColor.white.withAlphaComponent(0.86)
         menuSubtitleLabel.textAlignment = .center
@@ -212,7 +263,27 @@ final class GameViewController: UIViewController {
         menuFooterLabel.textAlignment = .center
         menuFooterLabel.numberOfLines = 0
 
-        [menuEyebrowLabel, menuTitleLabel, menuSubtitleLabel, menuDetailContainerView, menuFooterLabel].forEach {
+        garageControlsStackView.translatesAutoresizingMaskIntoConstraints = false
+        garageControlsStackView.axis = .vertical
+        garageControlsStackView.alignment = .center
+        garageControlsStackView.distribution = .fill
+        garageControlsStackView.spacing = 10
+        garageControlsStackView.isHidden = true
+
+        garageNavigationStackView.translatesAutoresizingMaskIntoConstraints = false
+        garageNavigationStackView.axis = .horizontal
+        garageNavigationStackView.alignment = .fill
+        garageNavigationStackView.distribution = .fillEqually
+        garageNavigationStackView.spacing = 10
+
+        configureGarageControlButton(garagePreviousButton, title: "PREV", systemImageName: "chevron.left", filled: false, action: #selector(handleGaragePreviousButtonTap))
+        configureGarageControlButton(garageSelectButton, title: "USE", systemImageName: "checkmark", filled: true, action: #selector(handleGarageSelectButtonTap))
+        configureGarageControlButton(garageNextButton, title: "NEXT", systemImageName: "chevron.right", filled: false, action: #selector(handleGarageNextButtonTap))
+        [garagePreviousButton, garageNextButton].forEach(garageNavigationStackView.addArrangedSubview)
+        garageControlsStackView.addArrangedSubview(garageNavigationStackView)
+        garageControlsStackView.addArrangedSubview(garageSelectButton)
+
+        [menuEyebrowLabel, menuTitleLabel, garagePreviewContainerView, menuSubtitleLabel, menuDetailContainerView, menuFooterLabel, garageControlsStackView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentStackView.addArrangedSubview($0)
         }
@@ -229,7 +300,7 @@ final class GameViewController: UIViewController {
         [restartButton, menuButton].forEach(actionButtonStackView.addArrangedSubview)
 
         configureShortcutButton(settingsButton, title: "SETTINGS", systemImageName: "gearshape.fill", action: #selector(handleSettingsButtonTap))
-        configureShortcutButton(recordsButton, title: "RECORDS", systemImageName: "chart.bar.fill", action: #selector(handleRecordsButtonTap))
+        configureShortcutButton(recordsButton, title: "RECORDS", systemImageName: "trophy.fill", action: #selector(handleRecordsButtonTap))
         configureShortcutButton(garageButton, title: "GARAGE", systemImageName: "car.fill", action: #selector(handleGarageButtonTap))
         configureShortcutButton(shopButton, title: "SHOP", systemImageName: "cart.fill", action: #selector(handleShopButtonTap))
         shortcutButtons.forEach(menuOverlayView.addSubview)
@@ -315,14 +386,26 @@ final class GameViewController: UIViewController {
             contentStackView.trailingAnchor.constraint(equalTo: menuCardView.safeAreaLayoutGuide.trailingAnchor, constant: -22),
             contentStackView.centerYAnchor.constraint(equalTo: menuCardView.centerYAnchor),
 
+            garagePreviewSceneView.leadingAnchor.constraint(equalTo: garagePreviewContainerView.leadingAnchor),
+            garagePreviewSceneView.trailingAnchor.constraint(equalTo: garagePreviewContainerView.trailingAnchor),
+            garagePreviewSceneView.topAnchor.constraint(equalTo: garagePreviewContainerView.topAnchor),
+            garagePreviewSceneView.bottomAnchor.constraint(equalTo: garagePreviewContainerView.bottomAnchor),
+            garagePreviewContainerView.heightAnchor.constraint(equalToConstant: 220),
+
             menuDetailLabel.leadingAnchor.constraint(equalTo: menuDetailContainerView.leadingAnchor, constant: 18),
             menuDetailLabel.trailingAnchor.constraint(equalTo: menuDetailContainerView.trailingAnchor, constant: -18),
             menuDetailLabel.topAnchor.constraint(equalTo: menuDetailContainerView.topAnchor, constant: 16),
             menuDetailLabel.bottomAnchor.constraint(equalTo: menuDetailContainerView.bottomAnchor, constant: -16),
             menuDetailContainerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
 
+            garageNavigationStackView.widthAnchor.constraint(equalTo: garageControlsStackView.widthAnchor),
+            garagePreviousButton.heightAnchor.constraint(equalToConstant: 52),
+            garageSelectButton.heightAnchor.constraint(equalToConstant: 52),
+            garageSelectButton.widthAnchor.constraint(equalToConstant: 170),
+            garageNextButton.heightAnchor.constraint(equalToConstant: 52),
+
             restartButton.heightAnchor.constraint(equalToConstant: 56),
-            menuButton.heightAnchor.constraint(equalToConstant: 46),
+            menuButton.heightAnchor.constraint(equalToConstant: 56),
 
             settingsButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 22),
             settingsButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 26),
@@ -346,6 +429,7 @@ final class GameViewController: UIViewController {
         ])
 
         contentStackView.setCustomSpacing(18, after: menuStateIconContainerView)
+        contentStackView.setCustomSpacing(10, after: menuFooterLabel)
     }
 
     private func configureShortcutButton(_ button: UIButton, title: String, systemImageName: String, action: Selector) {
@@ -354,13 +438,9 @@ final class GameViewController: UIViewController {
         var configuration = UIButton.Configuration.plain()
         configuration.image = UIImage(systemName: systemImageName)
         configuration.imagePlacement = .top
-        configuration.imagePadding = 10
-        configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 10, bottom: 12, trailing: 10)
+        configuration.imagePadding = 0
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 10, bottom: 14, trailing: 10)
         configuration.baseForegroundColor = menuAccentColor
-
-        var titleAttributes = AttributeContainer()
-        titleAttributes.font = UIFont.monospacedSystemFont(ofSize: 11, weight: .bold)
-        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
 
         button.configuration = configuration
         button.backgroundColor = menuCardColor
@@ -406,6 +486,37 @@ final class GameViewController: UIViewController {
         button.addTarget(self, action: action, for: .touchUpInside)
     }
 
+    private func configureGarageControlButton(_ button: UIButton, title: String, systemImageName: String, filled: Bool, action: Selector) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.image = UIImage(systemName: systemImageName)
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = 8
+        configuration.cornerStyle = .large
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+
+        configuration.baseBackgroundColor = filled ? .white : UIColor.white.withAlphaComponent(0.07)
+        configuration.baseForegroundColor = filled ? UIColor(white: 0.05, alpha: 1) : .white
+
+        button.configuration = configuration
+        button.titleLabel?.numberOfLines = 1
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.titleLabel?.minimumScaleFactor = 0.8
+        button.layer.cornerRadius = 18
+        button.layer.borderWidth = filled ? 0 : 1
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOpacity = filled ? 0.22 : 0.10
+        button.layer.shadowRadius = 12
+        button.layer.shadowOffset = CGSize(width: 0, height: 8)
+        button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
     private func makeMenuAccentBar() -> UIView {
         let bar = UIView()
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -424,8 +535,12 @@ final class GameViewController: UIViewController {
     private func showStartMenu(section: StartMenuSection = .home) {
         menuMode = .start
         startMenuSection = section
+        if section == .garage {
+            garagePreviewVehicleIndex = selectedGarageVehicleIndex
+        }
         scoreLabel.isHidden = true
         centerStartButton.isHidden = section != .home
+        garageControlsStackView.isHidden = section != .garage
         actionButtonStackView.isHidden = true
         setShortcutButtonsHidden(section != .home)
         menuOverlayView.isHidden = false
@@ -437,19 +552,29 @@ final class GameViewController: UIViewController {
         menuDetailLabel.attributedText = nil
         if startMenuSection == .home {
             menuEyebrowLabel.isHidden = false
+            garagePreviewContainerView.isHidden = true
             menuSubtitleLabel.isHidden = true
             menuDetailContainerView.isHidden = true
             menuFooterLabel.isHidden = true
+            garageControlsStackView.isHidden = true
             menuEyebrowLabel.text = "CLICK"
             menuTitleLabel.text = "START"
             updateShortcutButtonStates()
             return
         }
 
+        if startMenuSection == .garage {
+            updateGarageContent()
+            updateShortcutButtonStates()
+            return
+        }
+
         menuEyebrowLabel.isHidden = false
+        garagePreviewContainerView.isHidden = true
         menuSubtitleLabel.isHidden = false
         menuDetailContainerView.isHidden = false
         menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = true
         menuEyebrowLabel.text = "CITY RUN / READY"
         menuTitleLabel.text = "LANE RUSH"
         menuSubtitleLabel.text = "Tap the center panel to start.\nUse the side icons for menu slots."
@@ -463,6 +588,8 @@ final class GameViewController: UIViewController {
         scoreLabel.isHidden = true
         centerStartButton.isHidden = true
         closeSectionButton.isHidden = true
+        garagePreviewContainerView.isHidden = true
+        garageControlsStackView.isHidden = true
         actionButtonStackView.isHidden = false
         setShortcutButtonsHidden(true)
         menuEyebrowLabel.text = "GAME OVER"
@@ -480,6 +607,67 @@ final class GameViewController: UIViewController {
         shortcutButtons.forEach { $0.isHidden = isHidden }
     }
 
+    private func restoreGarageSelection() {
+        guard !garageVehicles.isEmpty else {
+            selectedGarageVehicleIndex = 0
+            garagePreviewVehicleIndex = 0
+            return
+        }
+
+        let savedIndex = UserDefaults.standard.integer(forKey: garageSelectionDefaultsKey)
+        let clampedIndex = max(0, min(garageVehicles.count - 1, savedIndex))
+        selectedGarageVehicleIndex = clampedIndex
+        garagePreviewVehicleIndex = clampedIndex
+        gameScene.setSelectedGarageVehicle(index: clampedIndex)
+    }
+
+    private func updateGarageContent() {
+        menuEyebrowLabel.isHidden = false
+        garagePreviewContainerView.isHidden = false
+        menuSubtitleLabel.isHidden = false
+        menuDetailContainerView.isHidden = true
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = false
+
+        guard !garageVehicles.isEmpty else {
+            menuEyebrowLabel.text = "GARAGE"
+            menuTitleLabel.text = "UNAVAILABLE"
+            menuSubtitleLabel.text = "No vehicles were found for the garage."
+            menuDetailLabel.text = "Add player vehicle assets to enable this section."
+            menuFooterLabel.text = "Garage is currently empty."
+            garagePreviousButton.isEnabled = false
+            garageSelectButton.isEnabled = false
+            garageNextButton.isEnabled = false
+            garagePreviewSceneView.scene = nil
+            return
+        }
+
+        let clampedPreviewIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
+        garagePreviewVehicleIndex = clampedPreviewIndex
+        let vehicle = garageVehicles[clampedPreviewIndex]
+        let isSelected = clampedPreviewIndex == selectedGarageVehicleIndex
+
+        menuEyebrowLabel.text = "GARAGE"
+        menuTitleLabel.text = vehicle.title
+        menuSubtitleLabel.text = vehicle.subtitle
+        menuFooterLabel.text = "Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
+
+        garagePreviousButton.isEnabled = garageVehicles.count > 1
+        garageNextButton.isEnabled = garageVehicles.count > 1
+        updateGaragePreview()
+        updateGarageSelectButton(isSelected: isSelected)
+    }
+
+    private func updateGaragePreview() {
+        guard !garageVehicles.isEmpty else {
+            garagePreviewSceneView.scene = nil
+            return
+        }
+
+        garagePreviewSceneView.scene = gameScene.makeGaragePreviewScene(index: garagePreviewVehicleIndex)
+        garagePreviewSceneView.pointOfView = garagePreviewSceneView.scene?.rootNode.childNodes.first(where: { $0.camera != nil })
+    }
+
     private func updateShortcutButtonStates() {
         updateShortcutButton(settingsButton, selected: startMenuSection == .settings)
         updateShortcutButton(recordsButton, selected: startMenuSection == .records)
@@ -491,6 +679,22 @@ final class GameViewController: UIViewController {
         button.backgroundColor = selected ? UIColor.white.withAlphaComponent(0.12) : menuCardColor
         button.layer.borderColor = selected ? UIColor.white.withAlphaComponent(0.32).cgColor : UIColor.white.withAlphaComponent(0.14).cgColor
         button.transform = selected ? CGAffineTransform(scaleX: 1.04, y: 1.04) : .identity
+    }
+
+    private func updateGarageSelectButton(isSelected: Bool) {
+        guard var configuration = garageSelectButton.configuration else {
+            return
+        }
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        configuration.attributedTitle = AttributedString(isSelected ? "SELECTED" : "USE", attributes: titleAttributes)
+        configuration.image = UIImage(systemName: isSelected ? "checkmark.circle.fill" : "checkmark")
+        configuration.baseBackgroundColor = isSelected ? UIColor.systemGreen : .white
+        configuration.baseForegroundColor = isSelected ? .white : UIColor(white: 0.05, alpha: 1)
+        garageSelectButton.configuration = configuration
+        garageSelectButton.layer.borderWidth = 0
+        garageSelectButton.layer.borderColor = UIColor.clear.cgColor
     }
 
     private func applyMenuVisualStyle() {
@@ -512,13 +716,13 @@ final class GameViewController: UIViewController {
             menuTitleLabel.textColor = .white
             menuTitleLabel.font = startMenuSection == .home
                 ? UIFont.systemFont(ofSize: 58, weight: .black)
-                : UIFont.systemFont(ofSize: 50, weight: .black)
-            menuTitleLabel.numberOfLines = 1
+                : (startMenuSection == .garage ? UIFont.systemFont(ofSize: 38, weight: .black) : UIFont.systemFont(ofSize: 50, weight: .black))
+            menuTitleLabel.numberOfLines = startMenuSection == .garage ? 2 : 1
             menuEyebrowLabel.font = startMenuSection == .home
                 ? UIFont.monospacedSystemFont(ofSize: 11, weight: .bold)
                 : UIFont.monospacedSystemFont(ofSize: 13, weight: .bold)
             menuSubtitleLabel.textColor = UIColor.white.withAlphaComponent(0.80)
-            menuSubtitleLabel.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
+            menuSubtitleLabel.font = UIFont.systemFont(ofSize: startMenuSection == .garage ? 17 : 19, weight: .semibold)
             menuDetailLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
             menuDetailContainerView.backgroundColor = UIColor.white.withAlphaComponent(0.04)
             menuDetailContainerView.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
@@ -529,7 +733,7 @@ final class GameViewController: UIViewController {
             cardColor = gameOverCardColor
             showsCardBackground = true
             showsCloseSectionButton = false
-            menuOverlayView.backgroundColor = UIColor(white: 0.01, alpha: 0.80)
+            menuOverlayView.backgroundColor = .clear
             menuStateIconContainerView.isHidden = true
             menuDetailContainerView.isHidden = true
             menuTitleLabel.textColor = UIColor.white
@@ -547,15 +751,31 @@ final class GameViewController: UIViewController {
         menuCardView.layer.borderColor = showsCardBackground ? accentColor.withAlphaComponent(0.12).cgColor : UIColor.clear.cgColor
         menuCardView.layer.shadowColor = UIColor.black.withAlphaComponent(0.35).cgColor
         menuCardView.layer.shadowOpacity = showsCardBackground ? 0.75 : 0
+        let hidesGlowBars = {
+            if case .start = menuMode {
+                return startMenuSection == .home
+            }
+
+            return false
+        }()
+
         menuAccentBars.forEach { $0.backgroundColor = accentColor }
-        menuGlowBars.forEach { $0.backgroundColor = accentGlowColor }
+        menuGlowBars.forEach {
+            $0.backgroundColor = accentGlowColor
+            $0.isHidden = hidesGlowBars
+        }
         menuStateIconContainerView.backgroundColor = accentColor.withAlphaComponent(0.14)
         menuStateIconContainerView.layer.borderColor = accentColor.withAlphaComponent(0.45).cgColor
+        garagePreviewContainerView.backgroundColor = .clear
+        garagePreviewContainerView.layer.borderColor = UIColor.clear.cgColor
         menuStateIconImageView.image = UIImage(systemName: "arrow.clockwise.circle.fill")
         menuStateIconImageView.tintColor = accentColor
         menuEyebrowLabel.textColor = accentColor
         menuDetailLabel.textColor = accentColor
         closeSectionButton.isHidden = !showsCloseSectionButton
+        [garagePreviousButton, garageNextButton].forEach { button in
+            button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        }
 
         updateActionButtonAppearance(restartButton, accentColor: accentColor, filled: true)
         updateActionButtonAppearance(menuButton, accentColor: accentColor, filled: false)
@@ -712,6 +932,38 @@ final class GameViewController: UIViewController {
     @objc
     private func handleGarageButtonTap() {
         showStartMenu(section: startMenuSection == .garage ? .home : .garage)
+    }
+
+    @objc
+    private func handleGaragePreviousButtonTap() {
+        guard !garageVehicles.isEmpty else {
+            return
+        }
+
+        garagePreviewVehicleIndex = (garagePreviewVehicleIndex - 1 + garageVehicles.count) % garageVehicles.count
+        updateStartMenuContent()
+    }
+
+    @objc
+    private func handleGarageSelectButtonTap() {
+        guard !garageVehicles.isEmpty else {
+            return
+        }
+
+        selectedGarageVehicleIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
+        UserDefaults.standard.set(selectedGarageVehicleIndex, forKey: garageSelectionDefaultsKey)
+        gameScene.setSelectedGarageVehicle(index: selectedGarageVehicleIndex)
+        updateStartMenuContent()
+    }
+
+    @objc
+    private func handleGarageNextButtonTap() {
+        guard !garageVehicles.isEmpty else {
+            return
+        }
+
+        garagePreviewVehicleIndex = (garagePreviewVehicleIndex + 1) % garageVehicles.count
+        updateStartMenuContent()
     }
 
     @objc
