@@ -1,3 +1,4 @@
+import GameKit
 import SceneKit
 import UIKit
 
@@ -138,6 +139,8 @@ final class GameViewController: UIViewController {
     private var ownedGarageVehicleIndices: Set<Int> = [0]
     private var selectedGarageVehicleIndex = 0
     private var garagePreviewVehicleIndex = 0
+    private var pendingGameCenterAuthenticationCompletion: ((Bool) -> Void)?
+    private let gameCenterLeaderboardID = "zapotichnyi.lanerush.bestscore"
     private let coinBalanceDefaultsKey = "economy.coinBalance"
     private let ownedGarageVehiclesDefaultsKey = "economy.ownedGarageVehicleIndices"
     private let garageSelectionDefaultsKey = "garage.selectedVehicleIndex"
@@ -404,6 +407,7 @@ final class GameViewController: UIViewController {
 
         bestScore = score
         saveBestScore()
+        submitBestScoreToGameCenterIfPossible()
     }
 
     private func configureOverlay() {
@@ -2359,12 +2363,78 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleRecordsButtonTap() {
-        showStartMenu(section: startMenuSection == .records ? .home : .records)
+        authenticateGameCenterPlayerIfNeeded { [weak self] isAuthenticated in
+            guard isAuthenticated else {
+                return
+            }
+
+            self?.presentGameCenterLeaderboards()
+        }
     }
 
     @objc
     private func handleGarageButtonTap() {
         showStartMenu(section: startMenuSection == .garage ? .home : .garage)
+    }
+
+    private func authenticateGameCenterPlayerIfNeeded(completion: @escaping (Bool) -> Void) {
+        let localPlayer = GKLocalPlayer.local
+        guard !localPlayer.isAuthenticated else {
+            completion(true)
+            return
+        }
+
+        pendingGameCenterAuthenticationCompletion = completion
+        localPlayer.authenticateHandler = { [weak self] viewController, error in
+            DispatchQueue.main.async {
+                if let viewController {
+                    guard let self, self.presentedViewController == nil else {
+                        return
+                    }
+
+                    self.present(viewController, animated: true)
+                    return
+                }
+
+                if let error {
+                    print("Game Center authentication failed: \(error.localizedDescription)")
+                }
+
+                let didAuthenticate = localPlayer.isAuthenticated
+                if didAuthenticate {
+                    self?.submitBestScoreToGameCenterIfPossible()
+                }
+                self?.pendingGameCenterAuthenticationCompletion?(didAuthenticate)
+                self?.pendingGameCenterAuthenticationCompletion = nil
+            }
+        }
+    }
+
+    private func presentGameCenterLeaderboards() {
+        submitBestScoreToGameCenterIfPossible()
+        GKAccessPoint.shared.trigger(
+            leaderboardID: gameCenterLeaderboardID,
+            playerScope: .global,
+            timeScope: .allTime,
+            handler: {}
+        )
+    }
+
+    private func submitBestScoreToGameCenterIfPossible() {
+        guard bestScore > 0, GKLocalPlayer.local.isAuthenticated else {
+            return
+        }
+
+        GKLeaderboard.submitScore(
+            bestScore,
+            context: 0,
+            player: GKLocalPlayer.local,
+            leaderboardIDs: [gameCenterLeaderboardID]
+        ) { error in
+            if let error {
+                print("Game Center score submission failed: \(error.localizedDescription)")
+            }
+        }
     }
 
     @objc
