@@ -96,8 +96,15 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private struct ActiveObstacle {
         let node: SCNNode
         let laneIndex: Int
+        let collisionHalfWidth: Float
         let collisionDistance: Float
         var hasRegisteredOvertake: Bool
+    }
+
+    private struct TrafficVehicleTemplate {
+        let node: SCNNode
+        let collisionHalfWidth: Float
+        let collisionDistance: Float
     }
 
     private enum PlayerPose: CaseIterable {
@@ -312,6 +319,9 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private let jumpUpDuration: TimeInterval = 0.22
     private let jumpDownDuration: TimeInterval = 0.30
     private let playerPoseBlendDuration: TimeInterval = 0.10
+    private let defaultTrafficCollisionDistance: Float = 2.05
+    private let busTrafficCollisionHalfWidth: Float = 0.90
+    private let busTrafficCollisionDistance: Float = 3.55
     private let playerCarScale = SCNVector3(1.18, 1.18, 1.18)
     private let trafficCarScale = SCNVector3(1.12, 1.12, 1.12)
     private let importedVehicleTemplateScale: Float = 0.005
@@ -959,12 +969,12 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
     private func detectCollisions() {
         let playerPosition = playerRootNode.presentation.position
-        let collisionHalfWidth = currentVehicleTuning.collisionHalfWidth
+        let playerCollisionHalfWidth = currentVehicleTuning.collisionHalfWidth
 
         for obstacle in activeObstacles {
             let obstaclePosition = obstacle.node.presentation.position
             if abs(obstaclePosition.z - playerPosition.z) < obstacle.collisionDistance,
-               abs(obstaclePosition.x - playerPosition.x) < collisionHalfWidth {
+               abs(obstaclePosition.x - playerPosition.x) < playerCollisionHalfWidth + obstacle.collisionHalfWidth {
                 triggerGameOver()
                 return
             }
@@ -1060,6 +1070,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             ActiveObstacle(
                 node: obstacle.node,
                 laneIndex: laneIndex,
+                collisionHalfWidth: obstacle.collisionHalfWidth,
                 collisionDistance: obstacle.collisionDistance,
                 hasRegisteredOvertake: false
             )
@@ -1070,21 +1081,23 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         nextSpawnInterval = Double.random(in: 0.82...1.20)
     }
 
-    private func makeObstacleNode() -> (node: SCNNode, collisionDistance: Float) {
+    private func makeObstacleNode() -> (node: SCNNode, collisionHalfWidth: Float, collisionDistance: Float) {
         if let vehicleTemplate = trafficVehicleTemplates.randomElement() {
-            let trafficNode = vehicleTemplate.clone()
+            let trafficNode = vehicleTemplate.node.clone()
             styleVehicleNode(trafficNode, isPlayer: false)
             trafficNode.scale = trafficCarScale
             trafficNode.position = SCNVector3(0, 0.28, 0)
             trafficNode.eulerAngles = SCNVector3(0, Float.pi, 0)
-            // Imported vehicles from the pack have uneven pivots, so a fixed
-            // hit radius feels more honest than stretching collision by bounds.
-            return (trafficNode, 2.05)
+            return (
+                trafficNode,
+                vehicleTemplate.collisionHalfWidth,
+                vehicleTemplate.collisionDistance
+            )
         }
 
         let fallbackNode = makePrimitiveCarNode(color: UIColor(red: 0.18, green: 0.22, blue: 0.28, alpha: 1))
         fallbackNode.position = SCNVector3(0, 0.28, 0)
-        return (fallbackNode, 1.95)
+        return (fallbackNode, 0, 1.95)
     }
 
     private func makeTunnelWallNode(mirrored: Bool) -> SCNNode {
@@ -1301,22 +1314,58 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         .compactMap { $0 }
     }
 
-    private var trafficVehicleTemplates: [SCNNode] {
-        let roadOnlyTemplates: [SCNNode?] = [
-            limousineTemplate,
-            ambulanceTemplate,
-            busTemplate,
-            busTemplate,
-            firetruckTemplate,
-            policeMuscleTemplate,
-            policeSUVTemplate,
-            truckTemplate,
-            truckWithTrailerTemplate,
-            vanTemplate,
-            busTemplate,
+    private var trafficVehicleTemplates: [TrafficVehicleTemplate] {
+        let garageTemplates = garageVehicleTemplates.map {
+            TrafficVehicleTemplate(
+                node: $0,
+                collisionHalfWidth: 0,
+                collisionDistance: defaultTrafficCollisionDistance
+            )
+        }
+
+        let roadOnlyTemplates: [TrafficVehicleTemplate?] = [
+            makeTrafficVehicleTemplate(from: limousineTemplate),
+            makeTrafficVehicleTemplate(from: ambulanceTemplate),
+            makeTrafficVehicleTemplate(
+                from: busTemplate,
+                collisionHalfWidth: busTrafficCollisionHalfWidth,
+                collisionDistance: busTrafficCollisionDistance
+            ),
+            makeTrafficVehicleTemplate(
+                from: busTemplate,
+                collisionHalfWidth: busTrafficCollisionHalfWidth,
+                collisionDistance: busTrafficCollisionDistance
+            ),
+            makeTrafficVehicleTemplate(from: firetruckTemplate),
+            makeTrafficVehicleTemplate(from: policeMuscleTemplate),
+            makeTrafficVehicleTemplate(from: policeSUVTemplate),
+            makeTrafficVehicleTemplate(from: truckTemplate),
+            makeTrafficVehicleTemplate(from: truckWithTrailerTemplate),
+            makeTrafficVehicleTemplate(from: vanTemplate),
+            makeTrafficVehicleTemplate(
+                from: busTemplate,
+                collisionHalfWidth: busTrafficCollisionHalfWidth,
+                collisionDistance: busTrafficCollisionDistance
+            ),
         ]
 
-        return garageVehicleTemplates + roadOnlyTemplates.compactMap { $0 }
+        return garageTemplates + roadOnlyTemplates.compactMap { $0 }
+    }
+
+    private func makeTrafficVehicleTemplate(
+        from node: SCNNode?,
+        collisionHalfWidth: Float = 0,
+        collisionDistance: Float? = nil
+    ) -> TrafficVehicleTemplate? {
+        guard let node else {
+            return nil
+        }
+
+        return TrafficVehicleTemplate(
+            node: node,
+            collisionHalfWidth: collisionHalfWidth,
+            collisionDistance: collisionDistance ?? defaultTrafficCollisionDistance
+        )
     }
 
     private func garageVehicleAppearance(at index: Int) -> GarageVehicleAppearance {
