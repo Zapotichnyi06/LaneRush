@@ -169,67 +169,67 @@ final class GameViewController: UIViewController {
             title: "STREET SEDAN",
             subtitle: "Balanced everyday sedan with a clean low profile.",
             detailText: "CLASS  Sedan\nSTYLE  Smooth city shell",
-            price: 18_900
+            price: 900
         ),
         GarageVehicle(
             title: "METRO SPORT",
             subtitle: "Sharp low sports car built for fast tunnel runs.",
             detailText: "CLASS  Sports coupe\nSTYLE  Bold aero body",
-            price: 34_500
+            price: 1_700
         ),
         GarageVehicle(
             title: "SUNSET ROADSTER",
             subtitle: "Open roadster silhouette with a sleek front line.",
             detailText: "CLASS  Roadster\nSTYLE  Light fast frame",
-            price: 41_900
+            price: 2_100
         ),
         GarageVehicle(
             title: "IRON MUSCLE",
             subtitle: "Heavy muscle body with a raw classic street stance.",
             detailText: "CLASS  Muscle car\nSTYLE  Wide hood and deep rear",
-            price: 46_500
+            price: 2_300
         ),
         GarageVehicle(
             title: "TWIN MUSCLE",
             subtitle: "Second-gen muscle machine with a tougher race shell.",
             detailText: "CLASS  Muscle GT\nSTYLE  Long body and power trim",
-            price: 52_900
+            price: 2_600
         ),
         GarageVehicle(
             title: "NIGHT SUV",
             subtitle: "Tall street SUV with a steady wide stance.",
             detailText: "CLASS  SUV\nSTYLE  Elevated body and dark trim",
-            price: 38_400
+            price: 1_900
         ),
         GarageVehicle(
             title: "URBAN PICKUP",
             subtitle: "Pickup shell with extra mass and a rugged rear bed.",
             detailText: "CLASS  Pickup\nSTYLE  Utility body and raised ride",
-            price: 44_900
+            price: 2_200
         ),
         GarageVehicle(
             title: "CITY TAXI",
             subtitle: "Bright taxi favorite that stands out in the lane pack.",
             detailText: "CLASS  Taxi sedan\nSTYLE  Service body and roof light",
-            price: 29_800
+            price: 1_500
         ),
         GarageVehicle(
             title: "PATROL SEDAN",
             subtitle: "Pursuit sedan with police trim and a hard front face.",
             detailText: "CLASS  Patrol sedan\nSTYLE  Light bar and interceptor body",
-            price: 57_500
+            price: 2_900
         ),
         GarageVehicle(
             title: "PATROL SPORT",
             subtitle: "Fast police sports car built for aggressive pursuit runs.",
             detailText: "CLASS  Police sports\nSTYLE  Pursuit aero trim",
-            price: 68_500
+            price: 3_400
         ),
         GarageVehicle(
             title: "TITAN MONSTER",
             subtitle: "Huge lifted truck with oversized tires and a wild stance.",
             detailText: "CLASS  Monster truck\nSTYLE  Tall ride and giant wheels",
-            price: 78_000
+            price: 3_900
         ),
     ]
 
