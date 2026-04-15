@@ -107,13 +107,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         let collisionDistance: Float
     }
 
-    private enum PlayerPose: CaseIterable {
-        case idle
-        case runA
-        case runB
-        case jump
-    }
-
     private enum GarageVehicleSource {
         case imported(Int)
         case primitiveSport
@@ -134,7 +127,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private let playerRootNode = SCNNode()
     private let playerBodyNode = SCNNode()
     private let playerHeadNode = SCNNode()
-    private let playerPoseContainerNode = SCNNode()
     private lazy var exhaustSmokeParticleImage = makeExhaustSmokeParticleImage()
 
     private lazy var corridorWallTemplate = loadImportedNode(
@@ -160,22 +152,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private lazy var legacyPlayerTemplate = loadImportedNode(
         resource: "character-male-c",
         subdirectory: "MetroAssets/Character"
-    )
-    private lazy var horrorPlayerIdleTemplate = loadImportedNode(
-        resource: "zombie_idle",
-        subdirectory: "MetroAssets/HorrorCharacter"
-    )
-    private lazy var horrorPlayerRunATemplate = loadImportedNode(
-        resource: "zombie_run_a",
-        subdirectory: "MetroAssets/HorrorCharacter"
-    )
-    private lazy var horrorPlayerRunBTemplate = loadImportedNode(
-        resource: "zombie_run_b",
-        subdirectory: "MetroAssets/HorrorCharacter"
-    )
-    private lazy var horrorPlayerJumpTemplate = loadImportedNode(
-        resource: "zombie_jump",
-        subdirectory: "MetroAssets/HorrorCharacter"
     )
     private lazy var hatchbackTemplate = loadImportedVehicleNode(
         resource: "rgs-hatchback",
@@ -267,7 +243,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var laneMarkerNodes: [SCNNode] = []
     private var sidePropNodes: [SCNNode] = []
     private var activeObstacles: [ActiveObstacle] = []
-    private var playerPoseNodes: [PlayerPose: SCNNode] = [:]
 
     private var currentLaneIndex = 1
     private var isJumping = false
@@ -285,13 +260,9 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var currentNitroReportedSeconds = 0
     private var currentForwardSpeed: Float = 16
     private var targetForwardSpeed: Float = 16
-    private var currentPlayerPose: PlayerPose = .idle
-    private var usesPoseDrivenPlayer = false
     private var usesVehiclePlayer = false
     private var selectedGarageVehicleIndex = 0
     private var playerBodyRestY: Float = 0.95
-    private var playerBodyRunLowY: Float = 0.90
-    private var playerBodyRunHighY: Float = 0.98
     private var playerTargetLaneX: Float = 0
     private var playerLateralVelocity: Float = 0
     private var playerSteerInput: Float = 0
@@ -318,7 +289,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private let laneMoveDuration: TimeInterval = 0.12
     private let jumpUpDuration: TimeInterval = 0.22
     private let jumpDownDuration: TimeInterval = 0.30
-    private let playerPoseBlendDuration: TimeInterval = 0.10
     private let defaultTrafficCollisionDistance: Float = 2.05
     private let busTrafficCollisionHalfWidth: Float = 0.90
     private let busTrafficCollisionDistance: Float = 3.55
@@ -514,9 +484,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         playerBodyNode.removeAction(forKey: "runBounce")
         playerHeadNode.removeAction(forKey: "runBounce")
         playerBodyNode.position.y = playerBodyRestY
-        if usesPoseDrivenPlayer {
-            setPlayerPose(.jump)
-        }
 
         let currentPosition = playerRootNode.presentation.position
         let moveUp = SCNAction.move(
@@ -857,16 +824,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         exhaustSmokeNode?.removeFromParentNode()
         exhaustSmokeNode = nil
         exhaustSmokeSystem = nil
-        playerPoseContainerNode.removeFromParentNode()
-        for childNode in playerPoseContainerNode.childNodes {
-            childNode.removeFromParentNode()
-        }
-        playerPoseNodes.removeAll()
-        usesPoseDrivenPlayer = false
         usesVehiclePlayer = false
         playerBodyRestY = 0.28
-        playerBodyRunLowY = 0.26
-        playerBodyRunHighY = 0.30
 
         playerBodyNode.position = SCNVector3(0, playerBodyRestY, 0)
         playerHeadNode.position = SCNVector3Zero
@@ -1693,89 +1652,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
     }
 
-    private func configureHorrorPlayerPoses() -> Bool {
-        guard let idleTemplate = horrorPlayerIdleTemplate,
-              let runATemplate = horrorPlayerRunATemplate,
-              let runBTemplate = horrorPlayerRunBTemplate,
-              let jumpTemplate = horrorPlayerJumpTemplate else {
-            return false
-        }
-
-        usesPoseDrivenPlayer = true
-        playerBodyRestY = -playerBaseY + 0.02
-        playerBodyRunLowY = playerBodyRestY - 0.05
-        playerBodyRunHighY = playerBodyRestY + 0.03
-        playerBodyNode.position = SCNVector3(0, playerBodyRestY, 0)
-        playerHeadNode.position = SCNVector3Zero
-
-        let poseTemplates: [(PlayerPose, SCNNode)] = [
-            (.idle, idleTemplate),
-            (.runA, runATemplate),
-            (.runB, runBTemplate),
-            (.jump, jumpTemplate),
-        ]
-
-        for (pose, template) in poseTemplates {
-            let poseNode = template.clone()
-            styleHorrorPlayerNode(poseNode)
-            poseNode.scale = SCNVector3(0.023, 0.023, 0.023)
-            poseNode.eulerAngles = SCNVector3(0, Float.pi, 0)
-            poseNode.isHidden = true
-            poseNode.opacity = 0
-            playerPoseContainerNode.addChildNode(poseNode)
-            playerPoseNodes[pose] = poseNode
-        }
-
-        playerBodyNode.addChildNode(playerPoseContainerNode)
-        setPlayerPose(.idle)
-        return true
-    }
-
-    private func setPlayerPose(_ pose: PlayerPose) {
-        guard let nextNode = playerPoseNodes[pose] else {
-            return
-        }
-
-        if currentPlayerPose == pose, nextNode.isHidden == false, nextNode.opacity > 0.99 {
-            return
-        }
-
-        let previousNode = playerPoseNodes[currentPlayerPose]
-        currentPlayerPose = pose
-
-        if previousNode == nil || previousNode === nextNode || previousNode?.isHidden == true {
-            for (storedPose, node) in playerPoseNodes {
-                node.removeAllActions()
-                node.isHidden = storedPose != pose
-                node.opacity = storedPose == pose ? 1 : 0
-            }
-            return
-        }
-
-        let fadeIn = SCNAction.fadeOpacity(to: 1, duration: playerPoseBlendDuration)
-        fadeIn.timingMode = .easeInEaseOut
-        let fadeOut = SCNAction.fadeOpacity(to: 0, duration: playerPoseBlendDuration)
-        fadeOut.timingMode = .easeInEaseOut
-        let hide = SCNAction.run { node in
-            node.isHidden = true
-        }
-
-        nextNode.removeAllActions()
-        nextNode.opacity = 0
-        nextNode.isHidden = false
-        nextNode.runAction(fadeIn)
-
-        previousNode?.removeAllActions()
-        previousNode?.isHidden = false
-        previousNode?.runAction(.sequence([fadeOut, hide]))
-
-        for (storedPose, node) in playerPoseNodes where storedPose != pose && node !== previousNode {
-            node.removeAllActions()
-            node.isHidden = true
-            node.opacity = 0
-        }
-    }
-
     private func styleLegacyPlayerNode(_ node: SCNNode) {
         visit(node: node) { currentNode in
             guard let geometry = currentNode.geometry else {
@@ -1792,23 +1668,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
     }
 
-    private func styleHorrorPlayerNode(_ node: SCNNode) {
-        visit(node: node) { currentNode in
-            guard let geometry = currentNode.geometry else {
-                return
-            }
-
-            for material in geometry.materials {
-                material.lightingModel = .physicallyBased
-                material.diffuse.contents = UIColor(red: 0.46, green: 0.54, blue: 0.44, alpha: 1)
-                material.multiply.contents = UIColor(red: 0.48, green: 0.52, blue: 0.46, alpha: 1)
-                material.roughness.contents = 0.98
-                material.metalness.contents = 0.0
-                material.emission.contents = UIColor(red: 0.02, green: 0.03, blue: 0.02, alpha: 0.10)
-            }
-        }
-    }
-
     private func visit(node: SCNNode, body: (SCNNode) -> Void) {
         body(node)
         for childNode in node.childNodes {
@@ -1819,22 +1678,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private func startPlayerRunLoop() {
         if usesVehiclePlayer {
             playerBodyNode.removeAction(forKey: "runBounce")
-            return
-        }
-
-        if usesPoseDrivenPlayer {
-            let showRunA = SCNAction.run { [weak self] _ in
-                self?.setPlayerPose(.runA)
-            }
-            let showRunB = SCNAction.run { [weak self] _ in
-                self?.setPlayerPose(.runB)
-            }
-            let bodyDown = SCNAction.move(to: SCNVector3(0, playerBodyRunLowY, 0), duration: 0.16)
-            bodyDown.timingMode = .easeInEaseOut
-            let bodyUp = SCNAction.move(to: SCNVector3(0, playerBodyRunHighY, 0), duration: 0.16)
-            bodyUp.timingMode = .easeInEaseOut
-            let bodyLoop = SCNAction.repeatForever(.sequence([showRunA, bodyDown, showRunB, bodyUp]))
-            playerBodyNode.runAction(bodyLoop, forKey: "runBounce")
             return
         }
 
