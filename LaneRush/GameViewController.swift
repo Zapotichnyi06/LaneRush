@@ -10,6 +10,7 @@ final class GameViewController: UIViewController {
 
     private enum StartMenuSection {
         case home
+        case scenes
         case settings
         case records
         case garage
@@ -19,6 +20,8 @@ final class GameViewController: UIViewController {
             switch self {
             case .home:
                 return "TAP THE CENTER PANEL TO START"
+            case .scenes:
+                return "SCENES SLOT / READY FOR LOCATIONS"
             case .settings:
                 return "SETTINGS SLOT / READY FOR OPTIONS"
             case .records:
@@ -34,6 +37,8 @@ final class GameViewController: UIViewController {
             switch self {
             case .home:
                 return "SWIPE LEFT OR RIGHT TO CHANGE LANES"
+            case .scenes:
+                return "Choose a scene and press START."
             case .settings:
                 return "Controls and sound can be connected here later."
             case .records:
@@ -51,6 +56,19 @@ final class GameViewController: UIViewController {
         let subtitle: String
         let detailText: String
         let price: Int
+    }
+
+    private struct SceneStoreItem {
+        let environment: GameScene.DriveEnvironment
+        let subtitle: String
+        let detailText: String
+        let price: Int
+    }
+
+    private enum ShopSection: Int {
+        case root
+        case cars
+        case scenes
     }
 
     private let sceneView = SCNView()
@@ -83,6 +101,12 @@ final class GameViewController: UIViewController {
     private let menuSubtitleLabel = UILabel()
     private let menuDetailContainerView = UIView()
     private let menuDetailLabel = UILabel()
+    private let homeCategoryStackView = UIStackView()
+    private let homeVehiclesCategoryButton = UIButton(type: .system)
+    private let homeScenesCategoryButton = UIButton(type: .system)
+    private let shopCategoryStackView = UIStackView()
+    private let shopCarsCategoryButton = UIButton(type: .system)
+    private let shopScenesCategoryButton = UIButton(type: .system)
     private let homeStatusStackView = UIStackView()
     private let homeCurrencyCardView = UIView()
     private let homeCurrencyIconView = UIImageView()
@@ -95,6 +119,7 @@ final class GameViewController: UIViewController {
     private let gameMusicSwitch = UISwitch()
     private let menuBalanceLabel = UILabel()
     private let menuFooterLabel = UILabel()
+    private let shopSectionControl = UISegmentedControl(items: ["CARS", "SCENES"])
     private let garageControlsStackView = UIStackView()
     private let garageNavigationStackView = UIStackView()
     private let garageActionRowStackView = UIStackView()
@@ -137,13 +162,20 @@ final class GameViewController: UIViewController {
     private var isNitroActive = false
     private var isGarageNitroPanelPresented = false
     private var ownedGarageVehicleIndices: Set<Int> = [0]
+    private var ownedDriveEnvironments: Set<GameScene.DriveEnvironment> = [.nightHighway]
     private var selectedGarageVehicleIndex = 0
+    private var selectedDriveEnvironment: GameScene.DriveEnvironment = .nightHighway
     private var garagePreviewVehicleIndex = 0
+    private var shopPreviewDriveEnvironment: GameScene.DriveEnvironment = .nightHighway
+    private var scenePreviewScenes: [GameScene.DriveEnvironment: SCNScene] = [:]
+    private var currentShopSection: ShopSection = .root
     private var pendingGameCenterAuthenticationCompletion: ((Bool) -> Void)?
     private let gameCenterLeaderboardID = "zapotichnyi.lanerush.bestscore"
     private let coinBalanceDefaultsKey = "economy.coinBalance"
     private let ownedGarageVehiclesDefaultsKey = "economy.ownedGarageVehicleIndices"
+    private let ownedDriveEnvironmentsDefaultsKey = "economy.ownedDriveEnvironmentRawValues"
     private let garageSelectionDefaultsKey = "garage.selectedVehicleIndex"
+    private let driveEnvironmentDefaultsKey = "garage.selectedDriveEnvironment"
     private let garageCatalogVersionDefaultsKey = "garage.catalogVersion"
     private let nitroOwnedVehicleIndicesDefaultsKey = "garage.nitroOwnedVehicleIndices"
     private let nitroUpgradeLevelsDefaultsKey = "garage.nitroUpgradeLevels"
@@ -236,6 +268,33 @@ final class GameViewController: UIViewController {
         ),
     ]
 
+    private let sceneStoreItems: [SceneStoreItem] = [
+        SceneStoreItem(
+            environment: .nightHighway,
+            subtitle: "Default autobahn route available from the start.",
+            detailText: "CLASS  Autobahn\nSTYLE  Open road / trees / guide posts",
+            price: 0
+        ),
+        SceneStoreItem(
+            environment: .metro,
+            subtitle: "Abandoned underground route with dim utility lights and cold concrete.",
+            detailText: "CLASS  Metro line\nSTYLE  Cold tunnel / service lights",
+            price: 1_500
+        ),
+        SceneStoreItem(
+            environment: .industrialZone,
+            subtitle: "Heavy industrial corridor with containers and hazard lights.",
+            detailText: "CLASS  Industrial zone\nSTYLE  Worksite / concrete / amber glow",
+            price: 2_200
+        ),
+        SceneStoreItem(
+            environment: .neonTunnel,
+            subtitle: "Futuristic neon route with glowing rails and synth lighting.",
+            detailText: "CLASS  Neon tunnel\nSTYLE  Cyan-magenta / future corridor",
+            price: 3_000
+        ),
+    ]
+
     override func loadView() {
         view = sceneView
     }
@@ -286,6 +345,8 @@ final class GameViewController: UIViewController {
         restoreEconomyState()
         restoreBestScore()
         restoreGarageSelection()
+        restoreOwnedDriveEnvironments()
+        restoreDriveEnvironmentSelection()
         restoreNitroState()
         resetNitroRunState()
         showStartMenu(section: .home)
@@ -611,6 +672,54 @@ final class GameViewController: UIViewController {
         menuSubtitleLabel.textAlignment = .center
         menuSubtitleLabel.numberOfLines = 0
 
+        homeCategoryStackView.translatesAutoresizingMaskIntoConstraints = false
+        homeCategoryStackView.axis = .vertical
+        homeCategoryStackView.alignment = .fill
+        homeCategoryStackView.distribution = .fillEqually
+        homeCategoryStackView.spacing = 12
+        homeCategoryStackView.isHidden = true
+
+        configureHomeCategoryButton(
+            homeVehiclesCategoryButton,
+            title: "VEHICLES",
+            subtitle: "Choose your current car",
+            systemImageName: "car.fill",
+            action: #selector(handleHomeVehiclesCategoryTap)
+        )
+        configureHomeCategoryButton(
+            homeScenesCategoryButton,
+            title: "SCENES",
+            subtitle: "Pick a location and start",
+            systemImageName: "map.fill",
+            action: #selector(handleHomeScenesCategoryTap)
+        )
+        [homeVehiclesCategoryButton, homeScenesCategoryButton].forEach(homeCategoryStackView.addArrangedSubview)
+
+        shopCategoryStackView.translatesAutoresizingMaskIntoConstraints = false
+        shopCategoryStackView.axis = .horizontal
+        shopCategoryStackView.alignment = .fill
+        shopCategoryStackView.distribution = .fillEqually
+        shopCategoryStackView.spacing = 12
+        shopCategoryStackView.isHidden = true
+
+        configureShopCategoryButton(
+            shopCarsCategoryButton,
+            title: "CARS",
+            subtitle: "Purchase new vehicles",
+            systemImageName: "car.2.fill",
+            accentColor: UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1),
+            action: #selector(handleShopCarsCategoryTap)
+        )
+        configureShopCategoryButton(
+            shopScenesCategoryButton,
+            title: "SCENES",
+            subtitle: "Purchase new routes",
+            systemImageName: "map.fill",
+            accentColor: UIColor(red: 0.32, green: 0.78, blue: 1.0, alpha: 1),
+            action: #selector(handleShopScenesCategoryTap)
+        )
+        [shopCarsCategoryButton, shopScenesCategoryButton].forEach(shopCategoryStackView.addArrangedSubview)
+
         menuDetailLabel.translatesAutoresizingMaskIntoConstraints = false
         menuDetailLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
         menuDetailLabel.textColor = menuAccentColor
@@ -648,6 +757,27 @@ final class GameViewController: UIViewController {
                 action: #selector(handleGameMusicSwitchChanged)
             )
         )
+
+        shopSectionControl.translatesAutoresizingMaskIntoConstraints = false
+        shopSectionControl.selectedSegmentIndex = UISegmentedControl.noSegment
+        shopSectionControl.selectedSegmentTintColor = .white
+        shopSectionControl.backgroundColor = UIColor.white.withAlphaComponent(0.06)
+        shopSectionControl.setTitleTextAttributes(
+            [
+                .font: UIFont.systemFont(ofSize: 13, weight: .bold),
+                .foregroundColor: UIColor.black,
+            ],
+            for: .selected
+        )
+        shopSectionControl.setTitleTextAttributes(
+            [
+                .font: UIFont.systemFont(ofSize: 13, weight: .bold),
+                .foregroundColor: UIColor.white,
+            ],
+            for: .normal
+        )
+        shopSectionControl.addTarget(self, action: #selector(handleShopSectionChanged), for: .valueChanged)
+        shopSectionControl.isHidden = true
 
         menuFooterLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         menuFooterLabel.textColor = UIColor.white.withAlphaComponent(0.72)
@@ -732,7 +862,7 @@ final class GameViewController: UIViewController {
         garageNitroPanelStackView.addArrangedSubview(garageNitroPanelStatusLabel)
         garageNitroPanelStackView.addArrangedSubview(garageNitroActionButton)
 
-        [menuEyebrowLabel, menuTitleLabel, garagePreviewContainerView, menuSubtitleLabel, menuDetailContainerView, settingsControlsStackView, menuBalanceLabel, menuFooterLabel, garageControlsStackView].forEach {
+        [menuEyebrowLabel, menuTitleLabel, garagePreviewContainerView, menuSubtitleLabel, homeCategoryStackView, shopCategoryStackView, shopSectionControl, menuDetailContainerView, settingsControlsStackView, menuBalanceLabel, menuFooterLabel, garageControlsStackView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentStackView.addArrangedSubview($0)
         }
@@ -1087,6 +1217,90 @@ final class GameViewController: UIViewController {
         ])
     }
 
+    private func configureHomeCategoryButton(
+        _ button: UIButton,
+        title: String,
+        subtitle: String,
+        systemImageName: String,
+        action: Selector
+    ) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = title
+        configuration.subtitle = subtitle
+        configuration.image = UIImage(systemName: systemImageName)
+        configuration.imagePlacement = .leading
+        configuration.imagePadding = 14
+        configuration.cornerStyle = .large
+        configuration.baseBackgroundColor = UIColor.white.withAlphaComponent(0.06)
+        configuration.baseForegroundColor = .white
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18)
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 18, weight: .black)
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+
+        var subtitleAttributes = AttributeContainer()
+        subtitleAttributes.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        subtitleAttributes.foregroundColor = UIColor.white.withAlphaComponent(0.72)
+        configuration.attributedSubtitle = AttributedString(subtitle, attributes: subtitleAttributes)
+
+        button.configuration = configuration
+        button.contentHorizontalAlignment = .leading
+        button.layer.cornerRadius = 22
+        button.layer.borderWidth = 1
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOpacity = 0.14
+        button.layer.shadowRadius = 14
+        button.layer.shadowOffset = CGSize(width: 0, height: 10)
+        button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
+    private func configureShopCategoryButton(
+        _ button: UIButton,
+        title: String,
+        subtitle: String,
+        systemImageName: String,
+        accentColor: UIColor,
+        action: Selector
+    ) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.title = title
+        configuration.subtitle = subtitle
+        configuration.image = UIImage(systemName: systemImageName)
+        configuration.imagePlacement = .top
+        configuration.imagePadding = 16
+        configuration.cornerStyle = .large
+        configuration.baseBackgroundColor = UIColor.white.withAlphaComponent(0.05)
+        configuration.baseForegroundColor = .white
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 22, leading: 14, bottom: 22, trailing: 14)
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 18, weight: .black)
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+
+        var subtitleAttributes = AttributeContainer()
+        subtitleAttributes.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        subtitleAttributes.foregroundColor = UIColor.white.withAlphaComponent(0.72)
+        configuration.attributedSubtitle = AttributedString(subtitle, attributes: subtitleAttributes)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 34, weight: .bold)
+
+        button.configuration = configuration
+        button.layer.cornerRadius = 22
+        button.layer.borderWidth = 1
+        button.layer.borderColor = accentColor.withAlphaComponent(0.30).cgColor
+        button.layer.shadowColor = accentColor.withAlphaComponent(0.45).cgColor
+        button.layer.shadowOpacity = 0.18
+        button.layer.shadowRadius = 18
+        button.layer.shadowOffset = CGSize(width: 0, height: 10)
+        button.tintColor = accentColor
+        button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
     private func makeSettingsToggleRow(
         title: String,
         subtitle: String,
@@ -1179,7 +1393,7 @@ final class GameViewController: UIViewController {
         }
         scoreLabel.isHidden = true
         centerStartButton.isHidden = section != .home
-        garageControlsStackView.isHidden = !(section == .garage || section == .shop)
+        garageControlsStackView.isHidden = !(section == .garage || section == .shop || section == .scenes)
         actionButtonStackView.isHidden = true
         setShortcutButtonsHidden(section != .home)
         menuOverlayView.isHidden = false
@@ -1194,6 +1408,9 @@ final class GameViewController: UIViewController {
             menuEyebrowLabel.isHidden = false
             garagePreviewContainerView.isHidden = true
             menuSubtitleLabel.isHidden = true
+            homeCategoryStackView.isHidden = true
+            shopCategoryStackView.isHidden = true
+            shopSectionControl.isHidden = true
             menuDetailContainerView.isHidden = true
             homeStatusStackView.isHidden = false
             settingsControlsStackView.isHidden = true
@@ -1202,7 +1419,19 @@ final class GameViewController: UIViewController {
             garageControlsStackView.isHidden = true
             menuEyebrowLabel.text = "CLICK"
             menuTitleLabel.text = "START"
+            menuSubtitleLabel.text = nil
+            menuFooterLabel.text = nil
             updateHomeStatusContent()
+            updateShortcutButtonStates()
+            return
+        }
+
+        homeCategoryStackView.isHidden = true
+        shopCategoryStackView.isHidden = true
+        shopSectionControl.isHidden = true
+
+        if startMenuSection == .scenes {
+            updateScenesContent()
             updateShortcutButtonStates()
             return
         }
@@ -1227,8 +1456,8 @@ final class GameViewController: UIViewController {
 
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = true
-        menuSubtitleLabel.isHidden = false
-        menuDetailContainerView.isHidden = false
+        menuSubtitleLabel.isHidden = true
+        menuDetailContainerView.isHidden = true
         homeStatusStackView.isHidden = true
         settingsControlsStackView.isHidden = true
         menuBalanceLabel.isHidden = true
@@ -1247,12 +1476,44 @@ final class GameViewController: UIViewController {
         homeRecordValueLabel.text = formattedRecordValue(bestScore)
     }
 
+    private func updateScenesContent() {
+        let environments = ownedDriveEnvironmentList
+        let currentIndex = environments.firstIndex(of: selectedDriveEnvironment) ?? 0
+
+        menuEyebrowLabel.isHidden = false
+        garagePreviewContainerView.isHidden = true
+        menuSubtitleLabel.isHidden = true
+        menuDetailContainerView.isHidden = true
+        homeStatusStackView.isHidden = true
+        shopCategoryStackView.isHidden = true
+        shopSectionControl.isHidden = true
+        settingsControlsStackView.isHidden = true
+        menuBalanceLabel.isHidden = true
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = false
+        garageNitroUpgradeButton.isHidden = true
+        garageNitroDimView.isHidden = true
+        garageNitroPanelView.isHidden = true
+
+        menuEyebrowLabel.text = "SCENES"
+        menuTitleLabel.text = selectedDriveEnvironment.title
+        menuSubtitleLabel.text = selectedDriveEnvironment.subtitle
+        menuDetailLabel.text = "\(selectedDriveEnvironment.detailText)\nCAR    \(garageVehicles[selectedGarageVehicleIndex].title)"
+        menuFooterLabel.text = "Scene \(currentIndex + 1) of \(environments.count) • Tap START to launch the run."
+
+        garagePreviousButton.isEnabled = environments.count > 1
+        garageNextButton.isEnabled = environments.count > 1
+        updateSceneActionButton()
+    }
+
     private func updateSettingsContent() {
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = true
         menuSubtitleLabel.isHidden = false
         menuDetailContainerView.isHidden = true
         homeStatusStackView.isHidden = true
+        shopCategoryStackView.isHidden = true
+        shopSectionControl.isHidden = true
         settingsControlsStackView.isHidden = false
         menuBalanceLabel.isHidden = true
         menuFooterLabel.isHidden = false
@@ -1269,19 +1530,23 @@ final class GameViewController: UIViewController {
 
     private func updateShopContent() {
         menuEyebrowLabel.isHidden = false
-        garagePreviewContainerView.isHidden = false
-        menuSubtitleLabel.isHidden = false
-        menuDetailContainerView.isHidden = false
         homeStatusStackView.isHidden = true
         settingsControlsStackView.isHidden = true
-        menuBalanceLabel.isHidden = false
-        menuFooterLabel.isHidden = false
-        garageControlsStackView.isHidden = false
         garageNitroUpgradeButton.isHidden = true
         garageNitroDimView.isHidden = true
         garageNitroPanelView.isHidden = true
+        shopSectionControl.isHidden = true
+
+        if currentShopSection == .root {
+            updateShopRootContent()
+            return
+        }
 
         guard !garageVehicles.isEmpty else {
+            shopCategoryStackView.isHidden = true
+            menuBalanceLabel.isHidden = false
+            menuFooterLabel.isHidden = false
+            garageControlsStackView.isHidden = false
             menuEyebrowLabel.text = "SHOP"
             menuTitleLabel.text = "UNAVAILABLE"
             menuSubtitleLabel.text = "No vehicles are configured for the shop."
@@ -1296,6 +1561,18 @@ final class GameViewController: UIViewController {
             return
         }
 
+        if currentShopSection == .scenes {
+            updateSceneShopContent()
+            return
+        }
+
+        shopCategoryStackView.isHidden = true
+        garagePreviewContainerView.isHidden = false
+        menuSubtitleLabel.isHidden = false
+        menuDetailContainerView.isHidden = false
+        menuBalanceLabel.isHidden = false
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = false
         let clampedPreviewIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
         garagePreviewVehicleIndex = clampedPreviewIndex
         let vehicle = garageVehicles[clampedPreviewIndex]
@@ -1318,6 +1595,60 @@ final class GameViewController: UIViewController {
         updateShopActionButton(isOwned: isOwned, canBuy: canBuy, price: vehicle.price)
     }
 
+    private func updateShopRootContent() {
+        garagePreviewContainerView.isHidden = true
+        menuSubtitleLabel.isHidden = false
+        shopCategoryStackView.isHidden = false
+        menuDetailContainerView.isHidden = true
+        menuBalanceLabel.isHidden = true
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = true
+
+        menuEyebrowLabel.text = "SHOP"
+        menuTitleLabel.isHidden = false
+        menuTitleLabel.text = "STORE"
+        menuSubtitleLabel.text = "Choose a category to open the shop catalog."
+        menuFooterLabel.text = "Balance: \(formattedCoinAmount(coinBalance)) coins"
+    }
+
+    private func updateSceneShopContent() {
+        let environments = sceneStoreItems.map(\.environment)
+        let previewEnvironment = environments.contains(shopPreviewDriveEnvironment)
+            ? shopPreviewDriveEnvironment
+            : (sceneStoreItems.first?.environment ?? .nightHighway)
+        shopPreviewDriveEnvironment = previewEnvironment
+
+        guard let item = sceneStoreItem(for: previewEnvironment) else {
+            return
+        }
+
+        let previewIndex = environments.firstIndex(of: previewEnvironment) ?? 0
+        let isOwned = isDriveEnvironmentOwned(previewEnvironment)
+        let canBuy = canPurchaseDriveEnvironment(previewEnvironment)
+        let isSelected = previewEnvironment == selectedDriveEnvironment
+
+        shopCategoryStackView.isHidden = true
+        garagePreviewContainerView.isHidden = false
+        menuSubtitleLabel.isHidden = true
+        menuDetailContainerView.isHidden = true
+        menuBalanceLabel.isHidden = false
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = false
+        menuEyebrowLabel.text = "SHOP / SCENES"
+        menuTitleLabel.isHidden = false
+        menuTitleLabel.text = item.environment.title
+        menuSubtitleLabel.isHidden = true
+        menuSubtitleLabel.text = nil
+        menuDetailLabel.attributedText = nil
+        menuDetailLabel.text = nil
+        menuBalanceLabel.attributedText = shopPriceText(for: item.price)
+        menuFooterLabel.text = "Balance: \(formattedCoinAmount(coinBalance)) coins • Scene \(previewIndex + 1) of \(sceneStoreItems.count)"
+        garagePreviousButton.isEnabled = sceneStoreItems.count > 1
+        garageNextButton.isEnabled = sceneStoreItems.count > 1
+        updateScenePreview(for: previewEnvironment)
+        updateSceneShopActionButton(isOwned: isOwned, isSelected: isSelected, canBuy: canBuy, price: item.price)
+    }
+
     private func showGameOverMenu(score: Int) {
         hideCoinGainPopup()
         updateBestScoreIfNeeded(with: score)
@@ -1330,7 +1661,10 @@ final class GameViewController: UIViewController {
         centerStartButton.isHidden = true
         closeSectionButton.isHidden = true
         garagePreviewContainerView.isHidden = true
+        homeCategoryStackView.isHidden = true
         homeStatusStackView.isHidden = true
+        shopCategoryStackView.isHidden = true
+        shopSectionControl.isHidden = true
         settingsControlsStackView.isHidden = true
         garageControlsStackView.isHidden = true
         menuBalanceLabel.isHidden = true
@@ -1371,6 +1705,71 @@ final class GameViewController: UIViewController {
         audioManager.updateEngineProfile(engineSoundProfile(for: resolvedIndex))
     }
 
+    private func restoreDriveEnvironmentSelection() {
+        let defaultEnvironment: GameScene.DriveEnvironment = .nightHighway
+        let savedEnvironment: GameScene.DriveEnvironment?
+
+        if let savedRawValue = UserDefaults.standard.object(forKey: driveEnvironmentDefaultsKey) as? Int {
+            savedEnvironment = GameScene.DriveEnvironment(rawValue: savedRawValue)
+        } else {
+            savedEnvironment = nil
+        }
+
+        let environment: GameScene.DriveEnvironment
+        if let savedEnvironment = savedEnvironment,
+           ownedDriveEnvironments.contains(savedEnvironment) {
+            environment = savedEnvironment
+        } else if ownedDriveEnvironments.contains(defaultEnvironment) {
+            environment = defaultEnvironment
+        } else {
+            environment = ownedDriveEnvironmentList.first ?? defaultEnvironment
+        }
+
+        selectedDriveEnvironment = environment
+        shopPreviewDriveEnvironment = environment
+        gameScene.setDriveEnvironment(environment)
+    }
+
+    private func cycleDriveEnvironment(direction: Int) {
+        let environments = ownedDriveEnvironmentList
+        guard !environments.isEmpty,
+              let currentIndex = environments.firstIndex(of: selectedDriveEnvironment) else {
+            return
+        }
+
+        let nextIndex = (currentIndex + direction + environments.count) % environments.count
+        setSelectedDriveEnvironment(environments[nextIndex])
+    }
+
+    private func cycleShopPreviewDriveEnvironment(direction: Int) {
+        let environments = sceneStoreItems.map(\.environment)
+        guard !environments.isEmpty,
+              let currentIndex = environments.firstIndex(of: shopPreviewDriveEnvironment) else {
+            return
+        }
+
+        let nextIndex = (currentIndex + direction + environments.count) % environments.count
+        shopPreviewDriveEnvironment = environments[nextIndex]
+        updateStartMenuContent()
+    }
+
+    private func setSelectedDriveEnvironment(_ environment: GameScene.DriveEnvironment) {
+        guard ownedDriveEnvironments.contains(environment) else {
+            return
+        }
+
+        selectedDriveEnvironment = environment
+        UserDefaults.standard.set(environment.rawValue, forKey: driveEnvironmentDefaultsKey)
+        gameScene.setDriveEnvironment(environment)
+        shopPreviewDriveEnvironment = environment
+
+        if menuOverlayView.isHidden == false,
+           (startMenuSection == .home || startMenuSection == .scenes),
+           case .start = menuMode {
+            updateStartMenuContent()
+        }
+    }
+
     private func restoreEconomyState() {
         coinBalance = max(0, UserDefaults.standard.integer(forKey: coinBalanceDefaultsKey))
         let savedEconomyVersion = UserDefaults.standard.integer(forKey: economyVersionDefaultsKey)
@@ -1390,12 +1789,27 @@ final class GameViewController: UIViewController {
         UserDefaults.standard.set(currentGarageCatalogVersion, forKey: garageCatalogVersionDefaultsKey)
     }
 
+    private func restoreOwnedDriveEnvironments() {
+        let savedRawValues = UserDefaults.standard.array(forKey: ownedDriveEnvironmentsDefaultsKey) as? [Int] ?? []
+        let restoredEnvironments = savedRawValues.compactMap(GameScene.DriveEnvironment.init(rawValue:))
+        ownedDriveEnvironments = Set(restoredEnvironments)
+        ownedDriveEnvironments.insert(.nightHighway)
+        saveOwnedDriveEnvironments()
+    }
+
     private func saveCoinBalance() {
         UserDefaults.standard.set(coinBalance, forKey: coinBalanceDefaultsKey)
     }
 
     private func saveOwnedGarageVehicles() {
         UserDefaults.standard.set(Array(ownedGarageVehicleIndices).sorted(), forKey: ownedGarageVehiclesDefaultsKey)
+    }
+
+    private func saveOwnedDriveEnvironments() {
+        let rawValues = ownedDriveEnvironments
+            .map(\.rawValue)
+            .sorted()
+        UserDefaults.standard.set(rawValues, forKey: ownedDriveEnvironmentsDefaultsKey)
     }
 
     private func ensureVehicleOwnership(for index: Int) {
@@ -1769,6 +2183,10 @@ final class GameViewController: UIViewController {
         ownedGarageVehicleIndices.contains(index)
     }
 
+    private func isDriveEnvironmentOwned(_ environment: GameScene.DriveEnvironment) -> Bool {
+        ownedDriveEnvironments.contains(environment)
+    }
+
     private func canPurchaseVehicle(at index: Int) -> Bool {
         guard garageVehicles.indices.contains(index) else {
             return false
@@ -1777,10 +2195,26 @@ final class GameViewController: UIViewController {
         return !isVehicleOwned(at: index) && coinBalance >= garageVehicles[index].price
     }
 
+    private func sceneStoreItem(for environment: GameScene.DriveEnvironment) -> SceneStoreItem? {
+        sceneStoreItems.first { $0.environment == environment }
+    }
+
+    private func canPurchaseDriveEnvironment(_ environment: GameScene.DriveEnvironment) -> Bool {
+        guard let item = sceneStoreItem(for: environment) else {
+            return false
+        }
+
+        return !isDriveEnvironmentOwned(environment) && coinBalance >= item.price
+    }
+
     private var ownedGarageVehicleList: [Int] {
         ownedGarageVehicleIndices
             .filter { garageVehicles.indices.contains($0) }
             .sorted()
+    }
+
+    private var ownedDriveEnvironmentList: [GameScene.DriveEnvironment] {
+        ownedDriveEnvironments.sorted { $0.rawValue < $1.rawValue }
     }
 
     @discardableResult
@@ -1796,12 +2230,29 @@ final class GameViewController: UIViewController {
         return true
     }
 
+    @discardableResult
+    private func purchaseDriveEnvironment(_ environment: GameScene.DriveEnvironment) -> Bool {
+        guard let item = sceneStoreItem(for: environment),
+              !isDriveEnvironmentOwned(environment),
+              coinBalance >= item.price else {
+            return false
+        }
+
+        coinBalance -= item.price
+        ownedDriveEnvironments.insert(environment)
+        saveCoinBalance()
+        saveOwnedDriveEnvironments()
+        return true
+    }
+
     private func updateGarageContent() {
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = false
         menuSubtitleLabel.isHidden = false
         menuDetailContainerView.isHidden = false
         homeStatusStackView.isHidden = true
+        shopCategoryStackView.isHidden = true
+        shopSectionControl.isHidden = true
         settingsControlsStackView.isHidden = true
         menuBalanceLabel.isHidden = true
         menuFooterLabel.isHidden = false
@@ -1867,6 +2318,20 @@ final class GameViewController: UIViewController {
         garagePreviewSceneView.pointOfView = garagePreviewSceneView.scene?.rootNode.childNodes.first(where: { $0.camera != nil })
     }
 
+    private func updateScenePreview(for environment: GameScene.DriveEnvironment) {
+        let previewScene: SCNScene
+        if let cachedScene = scenePreviewScenes[environment] {
+            previewScene = cachedScene
+        } else {
+            let newPreviewScene = gameScene.makeDriveEnvironmentPreviewScene(environment: environment)
+            scenePreviewScenes[environment] = newPreviewScene
+            previewScene = newPreviewScene
+        }
+
+        garagePreviewSceneView.scene = previewScene
+        garagePreviewSceneView.pointOfView = previewScene.rootNode.childNodes.first(where: { $0.camera != nil })
+    }
+
     private func updateShortcutButtonStates() {
         updateShortcutButton(settingsButton, selected: startMenuSection == .settings)
         updateShortcutButton(recordsButton, selected: startMenuSection == .records)
@@ -1897,6 +2362,80 @@ final class GameViewController: UIViewController {
         garageSelectButton.alpha = isOwned ? 1 : 0.65
         garageSelectButton.layer.borderWidth = isOwned ? 0 : 1
         garageSelectButton.layer.borderColor = isOwned ? UIColor.clear.cgColor : UIColor.white.withAlphaComponent(0.18).cgColor
+    }
+
+    private func updateSceneActionButton() {
+        guard var configuration = garageSelectButton.configuration else {
+            return
+        }
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+        configuration.attributedTitle = AttributedString("START", attributes: titleAttributes)
+        configuration.image = UIImage(systemName: "play.fill")
+        configuration.baseBackgroundColor = .white
+        configuration.baseForegroundColor = UIColor(white: 0.05, alpha: 1)
+        garageSelectButton.configuration = configuration
+        garageSelectButton.isEnabled = true
+        garageSelectButton.alpha = 1
+        garageSelectButton.layer.borderWidth = 0
+        garageSelectButton.layer.borderColor = UIColor.clear.cgColor
+    }
+
+    private func updateSceneShopActionButton(
+        isOwned: Bool,
+        isSelected: Bool,
+        canBuy: Bool,
+        price: Int
+    ) {
+        guard var configuration = garageSelectButton.configuration else {
+            return
+        }
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+
+        let title: String
+        let imageName: String
+        let backgroundColor: UIColor
+        let foregroundColor: UIColor
+        let isEnabled: Bool
+
+        if isSelected {
+            title = "SELECTED"
+            imageName = "checkmark.circle.fill"
+            backgroundColor = UIColor.systemGreen
+            foregroundColor = .white
+            isEnabled = true
+        } else if isOwned {
+            title = "USE"
+            imageName = "checkmark"
+            backgroundColor = .white
+            foregroundColor = UIColor(white: 0.05, alpha: 1)
+            isEnabled = true
+        } else if canBuy {
+            title = "BUY"
+            imageName = "cart.fill.badge.plus"
+            backgroundColor = .white
+            foregroundColor = UIColor(white: 0.05, alpha: 1)
+            isEnabled = true
+        } else {
+            title = price == 0 ? "FREE" : "LOCKED"
+            imageName = price == 0 ? "gift.fill" : "lock.fill"
+            backgroundColor = UIColor.white.withAlphaComponent(0.07)
+            foregroundColor = .white
+            isEnabled = price == 0
+        }
+
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+        configuration.image = UIImage(systemName: imageName)
+        configuration.baseBackgroundColor = backgroundColor
+        configuration.baseForegroundColor = foregroundColor
+        garageSelectButton.configuration = configuration
+        garageSelectButton.isEnabled = isEnabled
+        garageSelectButton.alpha = isEnabled ? 1 : 0.65
+        garageSelectButton.layer.borderWidth = isEnabled ? 0 : 1
+        garageSelectButton.layer.borderColor = isEnabled ? UIColor.clear.cgColor : UIColor.white.withAlphaComponent(0.18).cgColor
     }
 
     private func updateShopActionButton(isOwned: Bool, canBuy: Bool, price: Int) {
@@ -1953,7 +2492,7 @@ final class GameViewController: UIViewController {
 
         switch menuMode {
         case .start:
-            let isVehicleSection = startMenuSection == .garage || startMenuSection == .shop
+            let isVehicleSection = startMenuSection == .garage || startMenuSection == .shop || startMenuSection == .scenes
             accentColor = menuAccentColor
             accentGlowColor = menuAccentGlowColor
             cardColor = menuCardColor
@@ -2179,14 +2718,26 @@ final class GameViewController: UIViewController {
         let rightSwipe = UISwipeGestureRecognizer(target: self, action: #selector(handleRightSwipe))
         rightSwipe.direction = .right
 
+        let menuLeftSwipe = UISwipeGestureRecognizer(target: self, action: #selector(handleLeftSwipe))
+        menuLeftSwipe.direction = .left
+
+        let menuRightSwipe = UISwipeGestureRecognizer(target: self, action: #selector(handleRightSwipe))
+        menuRightSwipe.direction = .right
+
         let tapGesture = UITapGestureRecognizer(target: self, action: #selector(handleTap))
 
         [leftSwipe, rightSwipe, tapGesture].forEach(sceneView.addGestureRecognizer)
+        [menuLeftSwipe, menuRightSwipe].forEach(menuOverlayView.addGestureRecognizer)
     }
 
     @objc
     private func handleLeftSwipe() {
-        guard menuOverlayView.isHidden else {
+        if !menuOverlayView.isHidden {
+            guard case .start = menuMode, startMenuSection == .scenes else {
+                return
+            }
+
+            cycleDriveEnvironment(direction: 1)
             return
         }
 
@@ -2195,7 +2746,12 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleRightSwipe() {
-        guard menuOverlayView.isHidden else {
+        if !menuOverlayView.isHidden {
+            guard case .start = menuMode, startMenuSection == .scenes else {
+                return
+            }
+
+            cycleDriveEnvironment(direction: -1)
             return
         }
 
@@ -2208,6 +2764,10 @@ final class GameViewController: UIViewController {
             return
         }
 
+        startRaceFromMenu()
+    }
+
+    private func startRaceFromMenu() {
         hideCoinGainPopup()
         resetNitroRunState()
         audioManager.enterRace(
@@ -2318,6 +2878,12 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleCloseSectionButtonTap() {
+        if startMenuSection == .shop, currentShopSection != .root {
+            currentShopSection = .root
+            updateStartMenuContent()
+            return
+        }
+
         showStartMenu(section: .home)
     }
 
@@ -2362,6 +2928,12 @@ final class GameViewController: UIViewController {
     }
 
     @objc
+    private func handleShopSectionChanged() {
+        currentShopSection = shopSectionControl.selectedSegmentIndex == 1 ? .scenes : .cars
+        updateStartMenuContent()
+    }
+
+    @objc
     private func handleRecordsButtonTap() {
         authenticateGameCenterPlayerIfNeeded { [weak self] isAuthenticated in
             guard isAuthenticated else {
@@ -2375,6 +2947,28 @@ final class GameViewController: UIViewController {
     @objc
     private func handleGarageButtonTap() {
         showStartMenu(section: startMenuSection == .garage ? .home : .garage)
+    }
+
+    @objc
+    private func handleHomeVehiclesCategoryTap() {
+        showStartMenu(section: .garage)
+    }
+
+    @objc
+    private func handleHomeScenesCategoryTap() {
+        showStartMenu(section: .scenes)
+    }
+
+    @objc
+    private func handleShopCarsCategoryTap() {
+        currentShopSection = .cars
+        updateStartMenuContent()
+    }
+
+    @objc
+    private func handleShopScenesCategoryTap() {
+        currentShopSection = .scenes
+        updateStartMenuContent()
     }
 
     private func authenticateGameCenterPlayerIfNeeded(completion: @escaping (Bool) -> Void) {
@@ -2498,7 +3092,11 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleGaragePreviousButtonTap() {
-        if startMenuSection == .garage {
+        if startMenuSection == .scenes {
+            cycleDriveEnvironment(direction: 1)
+        } else if startMenuSection == .shop, currentShopSection == .scenes {
+            cycleShopPreviewDriveEnvironment(direction: 1)
+        } else if startMenuSection == .garage {
             let ownedVehicleIndices = ownedGarageVehicleList
             guard !ownedVehicleIndices.isEmpty else {
                 return
@@ -2521,16 +3119,40 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleGarageSelectButtonTap() {
-        guard !garageVehicles.isEmpty else {
+        if startMenuSection == .scenes {
+            startRaceFromMenu()
             return
         }
 
         if startMenuSection == .shop {
+            if currentShopSection == .scenes {
+                if isDriveEnvironmentOwned(shopPreviewDriveEnvironment) {
+                    setSelectedDriveEnvironment(shopPreviewDriveEnvironment)
+                } else {
+                    guard purchaseDriveEnvironment(shopPreviewDriveEnvironment) else {
+                        return
+                    }
+                    setSelectedDriveEnvironment(shopPreviewDriveEnvironment)
+                    updateHomeStatusContent()
+                }
+
+                updateStartMenuContent()
+                return
+            }
+
+            guard !garageVehicles.isEmpty else {
+                return
+            }
+
             guard purchaseVehicle(at: garagePreviewVehicleIndex) else {
                 return
             }
 
             updateStartMenuContent()
+            return
+        }
+
+        guard !garageVehicles.isEmpty else {
             return
         }
 
@@ -2548,7 +3170,11 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleGarageNextButtonTap() {
-        if startMenuSection == .garage {
+        if startMenuSection == .scenes {
+            cycleDriveEnvironment(direction: -1)
+        } else if startMenuSection == .shop, currentShopSection == .scenes {
+            cycleShopPreviewDriveEnvironment(direction: -1)
+        } else if startMenuSection == .garage {
             let ownedVehicleIndices = ownedGarageVehicleList
             guard !ownedVehicleIndices.isEmpty else {
                 return
@@ -2571,7 +3197,13 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleShopButtonTap() {
-        showStartMenu(section: startMenuSection == .shop ? .home : .shop)
+        if startMenuSection == .shop {
+            showStartMenu(section: .home)
+            return
+        }
+
+        currentShopSection = .root
+        showStartMenu(section: .shop)
     }
 
     override var prefersStatusBarHidden: Bool {
