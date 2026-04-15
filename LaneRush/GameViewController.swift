@@ -65,6 +65,8 @@ final class GameViewController: UIViewController {
     private let speedometerIconView = UIImageView()
     private let speedometerValueLabel = UILabel()
     private let nitroButton = UIButton(type: .system)
+    private let nitroProgressContainerView = UIView()
+    private let nitroProgressFillView = UIView()
     private let coinGainLabel = UILabel()
     private let menuOverlayView = UIView()
     private let menuCardView = UIView()
@@ -242,6 +244,14 @@ final class GameViewController: UIViewController {
         bindSceneCallbacks()
         configureGestures()
         presentInitialScene()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        nitroProgressContainerView.layer.cornerRadius = nitroButton.bounds.height * 0.24
+        if !isNitroActive {
+            resetNitroProgress(animated: false)
+        }
     }
 
     private var shortcutButtons: [UIButton] {
@@ -465,6 +475,17 @@ final class GameViewController: UIViewController {
         nitroButton.layer.shadowOffset = CGSize(width: 0, height: 8)
         nitroButton.addTarget(self, action: #selector(handleNitroButtonTap), for: .touchUpInside)
         nitroButton.isHidden = true
+
+        nitroProgressContainerView.translatesAutoresizingMaskIntoConstraints = false
+        nitroProgressContainerView.isUserInteractionEnabled = false
+        nitroProgressContainerView.clipsToBounds = true
+        nitroProgressContainerView.backgroundColor = UIColor(white: 0.10, alpha: 0.18)
+        nitroProgressContainerView.alpha = 0
+        nitroButton.addSubview(nitroProgressContainerView)
+
+        nitroProgressFillView.translatesAutoresizingMaskIntoConstraints = false
+        nitroProgressFillView.backgroundColor = UIColor(white: 0.08, alpha: 0.42)
+        nitroProgressContainerView.addSubview(nitroProgressFillView)
 
         coinGainLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .black)
         coinGainLabel.textColor = UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1)
@@ -768,6 +789,14 @@ final class GameViewController: UIViewController {
             nitroButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
             nitroButton.widthAnchor.constraint(equalToConstant: 92),
             nitroButton.heightAnchor.constraint(equalToConstant: 92),
+            nitroProgressContainerView.leadingAnchor.constraint(equalTo: nitroButton.leadingAnchor),
+            nitroProgressContainerView.trailingAnchor.constraint(equalTo: nitroButton.trailingAnchor),
+            nitroProgressContainerView.topAnchor.constraint(equalTo: nitroButton.topAnchor),
+            nitroProgressContainerView.bottomAnchor.constraint(equalTo: nitroButton.bottomAnchor),
+            nitroProgressFillView.leadingAnchor.constraint(equalTo: nitroProgressContainerView.leadingAnchor),
+            nitroProgressFillView.trailingAnchor.constraint(equalTo: nitroProgressContainerView.trailingAnchor),
+            nitroProgressFillView.topAnchor.constraint(equalTo: nitroProgressContainerView.topAnchor),
+            nitroProgressFillView.bottomAnchor.constraint(equalTo: nitroProgressContainerView.bottomAnchor),
 
             menuOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             menuOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -1426,44 +1455,116 @@ final class GameViewController: UIViewController {
         }
 
         var titleAttributes = AttributeContainer()
-        titleAttributes.font = UIFont.systemFont(ofSize: 13, weight: .black)
+        titleAttributes.font = UIFont.monospacedSystemFont(ofSize: 13, weight: .black)
 
         let selectedVehicleHasNitro = isNitroPurchased(for: selectedGarageVehicleIndex)
         let title: String
         let backgroundColor: UIColor
         let foregroundColor: UIColor
-        let isEnabled: Bool
+        let isInteractive: Bool
 
         if !selectedVehicleHasNitro {
             title = "LOCKED"
             backgroundColor = UIColor.white.withAlphaComponent(0.10)
             foregroundColor = .white
-            isEnabled = false
+            isInteractive = false
         } else if isNitroActive {
-            title = nitroRemainingSeconds > 0 ? "BOOST\n\(nitroRemainingSeconds)S" : "BOOST"
-            backgroundColor = UIColor(red: 1.0, green: 0.46, blue: 0.10, alpha: 1)
+            title = nitroRemainingSeconds > 0 ? "BOOST\n\(formattedNitroSeconds(nitroRemainingSeconds))" : "BOOST"
+            backgroundColor = .clear
             foregroundColor = .white
-            isEnabled = false
+            isInteractive = false
         } else if isNitroUsedThisRun {
             title = "USED"
             backgroundColor = UIColor.white.withAlphaComponent(0.10)
             foregroundColor = .white
-            isEnabled = false
+            isInteractive = false
         } else {
-            title = "NITRO\n\(currentNitroDuration(for: selectedGarageVehicleIndex))S"
+            title = "NITRO\n\(formattedNitroSeconds(currentNitroDuration(for: selectedGarageVehicleIndex)))"
             backgroundColor = UIColor(red: 1.0, green: 0.62, blue: 0.16, alpha: 1)
             foregroundColor = UIColor(white: 0.08, alpha: 1)
-            isEnabled = true
+            isInteractive = true
         }
 
         configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
         configuration.baseBackgroundColor = backgroundColor
         configuration.baseForegroundColor = foregroundColor
-        nitroButton.configuration = configuration
-        nitroButton.isEnabled = isEnabled
-        nitroButton.alpha = isEnabled ? 1 : 0.82
-        nitroButton.layer.borderWidth = isEnabled ? 0 : 1
+        UIView.performWithoutAnimation {
+            self.nitroButton.configuration = configuration
+            self.refreshNitroProgressLayering()
+            self.nitroButton.layoutIfNeeded()
+        }
+        nitroButton.isEnabled = true
+        nitroButton.isUserInteractionEnabled = isInteractive
+        nitroButton.alpha = 1
+        nitroButton.layer.borderWidth = isInteractive ? 0 : 1
         nitroButton.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
+
+        if isNitroActive {
+            nitroProgressContainerView.alpha = 1
+        } else {
+            resetNitroProgress(animated: true)
+        }
+    }
+
+    private func refreshNitroProgressLayering() {
+        nitroButton.bringSubviewToFront(nitroProgressContainerView)
+        if let imageView = nitroButton.imageView {
+            nitroButton.bringSubviewToFront(imageView)
+        }
+        if let titleLabel = nitroButton.titleLabel {
+            nitroButton.bringSubviewToFront(titleLabel)
+        }
+    }
+
+    private func formattedNitroSeconds(_ value: Int) -> String {
+        String(format: "%02dS", max(0, value))
+    }
+
+    private func startNitroProgressAnimation(duration: TimeInterval) {
+        nitroProgressContainerView.layer.removeAllAnimations()
+        nitroProgressFillView.layer.removeAllAnimations()
+
+        let measuredHeight = max(nitroProgressContainerView.bounds.height, nitroButton.bounds.height)
+        let travelDistance = measuredHeight > 0 ? measuredHeight : 92
+        nitroProgressFillView.transform = .identity
+        nitroProgressContainerView.alpha = 1
+        refreshNitroProgressLayering()
+
+        UIView.animate(
+            withDuration: max(0.1, duration),
+            delay: 0,
+            options: [.beginFromCurrentState, .curveLinear, .allowUserInteraction],
+            animations: {
+                self.nitroProgressFillView.transform = CGAffineTransform(translationX: 0, y: travelDistance)
+            }
+        )
+    }
+
+    private func resetNitroProgress(animated: Bool) {
+        let currentTransform = nitroProgressFillView.layer.presentation()?.affineTransform() ?? nitroProgressFillView.transform
+        nitroProgressContainerView.layer.removeAllAnimations()
+        nitroProgressFillView.layer.removeAllAnimations()
+        nitroProgressFillView.transform = currentTransform
+
+        let updates = {
+            self.nitroProgressContainerView.alpha = 0
+        }
+
+        guard animated else {
+            updates()
+            nitroProgressFillView.transform = .identity
+            return
+        }
+
+        UIView.animate(
+            withDuration: 0.16,
+            delay: 0,
+            options: [.beginFromCurrentState, .curveEaseOut],
+            animations: updates,
+            completion: { _ in
+                self.nitroProgressFillView.transform = .identity
+            }
+        )
     }
 
     private func updateGarageNitroManageButton(isPresented: Bool) {
@@ -2167,6 +2268,7 @@ final class GameViewController: UIViewController {
         isNitroUsedThisRun = true
         isNitroActive = true
         nitroRemainingSeconds = Int(nitroDuration)
+        startNitroProgressAnimation(duration: nitroDuration)
         updateNitroButton()
     }
 
