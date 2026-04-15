@@ -1,9 +1,88 @@
 import SceneKit
 import UIKit
 
+struct VehicleStats {
+    let speed: Int
+    let acceleration: Int
+    let handling: Int
+    let stability: Int
+    let size: Int
+}
+
+struct VehicleGameplayTuning {
+    let baseForwardSpeed: Float
+    let maxForwardSpeed: Float
+    let speedGrowthRate: Float
+    let accelerationRate: Float
+    let decelerationRate: Float
+    let handlingSpring: Float
+    let handlingDamping: Float
+    let maxLateralSpeed: Float
+    let steerRecovery: Float
+    let highSpeedGrip: Float
+    let bodyYawFactor: Float
+    let bodyRollFactor: Float
+    let collisionHalfWidth: Float
+}
+
+enum VehicleCatalog {
+    private static let allStats: [VehicleStats] = [
+        VehicleStats(speed: 5, acceleration: 8, handling: 9, stability: 4, size: 3),
+        VehicleStats(speed: 6, acceleration: 6, handling: 6, stability: 6, size: 5),
+        VehicleStats(speed: 9, acceleration: 8, handling: 8, stability: 5, size: 4),
+        VehicleStats(speed: 10, acceleration: 8, handling: 7, stability: 4, size: 4),
+        VehicleStats(speed: 8, acceleration: 6, handling: 5, stability: 7, size: 6),
+        VehicleStats(speed: 8, acceleration: 7, handling: 5, stability: 6, size: 6),
+        VehicleStats(speed: 6, acceleration: 5, handling: 4, stability: 8, size: 7),
+        VehicleStats(speed: 6, acceleration: 4, handling: 4, stability: 9, size: 7),
+        VehicleStats(speed: 6, acceleration: 6, handling: 6, stability: 5, size: 5),
+        VehicleStats(speed: 8, acceleration: 7, handling: 7, stability: 7, size: 5),
+        VehicleStats(speed: 9, acceleration: 9, handling: 8, stability: 5, size: 4),
+        VehicleStats(speed: 4, acceleration: 3, handling: 2, stability: 10, size: 10),
+    ]
+
+    static func stats(for index: Int) -> VehicleStats {
+        let clampedIndex = max(0, min(allStats.count - 1, index))
+        return allStats[clampedIndex]
+    }
+
+    static func tuning(for index: Int) -> VehicleGameplayTuning {
+        let stats = stats(for: index)
+        let speedNorm = normalized(stats.speed)
+        let accelerationNorm = normalized(stats.acceleration)
+        let handlingNorm = normalized(stats.handling)
+        let stabilityNorm = normalized(stats.stability)
+        let sizeNorm = normalized(stats.size)
+
+        return VehicleGameplayTuning(
+            baseForwardSpeed: 14.6 + accelerationNorm * 1.0 + speedNorm * 1.8,
+            maxForwardSpeed: 17.2 + (speedNorm * speedNorm) * 14.8,
+            speedGrowthRate: 0.018 + speedNorm * 0.028,
+            accelerationRate: 3.6 + accelerationNorm * 7.2,
+            decelerationRate: 3.4 + stabilityNorm * 2.8,
+            handlingSpring: 16 + handlingNorm * 28,
+            handlingDamping: 6.2 + stabilityNorm * 6.4,
+            maxLateralSpeed: 4.6 + handlingNorm * 4.8,
+            steerRecovery: 3.0 + handlingNorm * 5.4,
+            highSpeedGrip: 0.46 + stabilityNorm * 0.46,
+            bodyYawFactor: 0.040 + (1 - stabilityNorm) * 0.030 + (1 - handlingNorm) * 0.010,
+            bodyRollFactor: 0.028 + (1 - stabilityNorm) * 0.020 + (1 - handlingNorm) * 0.008,
+            collisionHalfWidth: 1.08 + sizeNorm * 0.62
+        )
+    }
+
+    private static func normalized(_ value: Int) -> Float {
+        Float(max(1, min(10, value)) - 1) / 9
+    }
+}
+
 final class GameScene: SCNScene, SCNSceneRendererDelegate {
+    var onDistanceChange: ((Int) -> Void)?
     var onScoreChange: ((Int) -> Void)?
+    var onSpeedChange: ((Int) -> Void)?
+    var onNitroStateChange: ((Bool, Int) -> Void)?
     var onGameOver: ((Int) -> Void)?
+    var onVehicleOvertake: (() -> Void)?
     var onRestart: (() -> Void)?
 
     var cameraPointOfView: SCNNode {
@@ -18,6 +97,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         let node: SCNNode
         let laneIndex: Int
         let collisionDistance: Float
+        var hasRegisteredOvertake: Bool
     }
 
     private enum PlayerPose: CaseIterable {
@@ -190,7 +270,12 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var spawnAccumulator: TimeInterval = 0
     private var nextSpawnInterval: TimeInterval = 1.0
     private var distanceTravelled: Float = 0
+    private var displayedDistanceTravelled: Float = 0
+    private var currentDistance = 0
     private var currentScore = 0
+    private var currentReportedSpeed = 0
+    private var nitroRemainingTime: TimeInterval = 0
+    private var currentNitroReportedSeconds = 0
     private var currentForwardSpeed: Float = 16
     private var targetForwardSpeed: Float = 16
     private var currentPlayerPose: PlayerPose = .idle
@@ -221,6 +306,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private let obstacleSpawnZ: Float = -88
     private let obstacleRemoveZ: Float = 14
     private let collisionThresholdZ: Float = 1.55
+    private let nitroSpeedMultiplier: Float = 1.34
+    private let nitroFlatSpeedBonus: Float = 8.2
     private let laneMoveDuration: TimeInterval = 0.12
     private let jumpUpDuration: TimeInterval = 0.22
     private let jumpDownDuration: TimeInterval = 0.30
@@ -239,13 +326,16 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         GarageVehicleAppearance(source: .imported(7), primaryColor: UIColor(red: 0.54, green: 0.28, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.24, green: 0.24, blue: 0.26, alpha: 1), glowColor: UIColor(red: 0.96, green: 0.76, blue: 0.34, alpha: 1)),
         GarageVehicleAppearance(source: .imported(8), primaryColor: UIColor(red: 0.90, green: 0.70, blue: 0.16, alpha: 1), secondaryColor: UIColor(red: 0.18, green: 0.18, blue: 0.22, alpha: 1), glowColor: UIColor(red: 0.98, green: 0.86, blue: 0.46, alpha: 1)),
         GarageVehicleAppearance(source: .imported(9), primaryColor: UIColor(red: 0.12, green: 0.12, blue: 0.16, alpha: 1), secondaryColor: UIColor(red: 0.92, green: 0.94, blue: 0.98, alpha: 1), glowColor: UIColor(red: 0.42, green: 0.56, blue: 1.0, alpha: 1)),
-        GarageVehicleAppearance(source: .imported(10), primaryColor: UIColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.94, green: 0.92, blue: 0.90, alpha: 1), glowColor: UIColor(red: 0.98, green: 0.78, blue: 0.46, alpha: 1)),
-        GarageVehicleAppearance(source: .imported(11), primaryColor: UIColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.92, green: 0.94, blue: 1.0, alpha: 1), glowColor: UIColor(red: 0.30, green: 0.54, blue: 1.0, alpha: 1)),
-        GarageVehicleAppearance(source: .imported(12), primaryColor: UIColor(red: 0.16, green: 0.18, blue: 0.12, alpha: 1), secondaryColor: UIColor(red: 0.26, green: 0.28, blue: 0.22, alpha: 1), glowColor: UIColor(red: 1.0, green: 0.70, blue: 0.22, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(10), primaryColor: UIColor(red: 0.10, green: 0.10, blue: 0.14, alpha: 1), secondaryColor: UIColor(red: 0.92, green: 0.94, blue: 1.0, alpha: 1), glowColor: UIColor(red: 0.30, green: 0.54, blue: 1.0, alpha: 1)),
+        GarageVehicleAppearance(source: .imported(11), primaryColor: UIColor(red: 0.16, green: 0.18, blue: 0.12, alpha: 1), secondaryColor: UIColor(red: 0.26, green: 0.28, blue: 0.22, alpha: 1), glowColor: UIColor(red: 1.0, green: 0.70, blue: 0.22, alpha: 1)),
     ]
 
     private var playerGroundY: Float {
         usesVehiclePlayer ? 0 : playerBaseY
+    }
+
+    private var currentVehicleTuning: VehicleGameplayTuning {
+        VehicleCatalog.tuning(for: selectedGarageVehicleIndex)
     }
 
     override init() {
@@ -273,24 +363,73 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             return
         }
 
-        let speedCurveTarget = min(26, 16 + distanceTravelled * 0.03)
+        let vehicleTuning = currentVehicleTuning
+        let speedCurveTarget = min(
+            vehicleTuning.maxForwardSpeed,
+            vehicleTuning.baseForwardSpeed + distanceTravelled * vehicleTuning.speedGrowthRate
+        )
+        let nitroWasActive = nitroRemainingTime > 0
+        if nitroWasActive {
+            nitroRemainingTime = max(0, nitroRemainingTime - deltaTime)
+        }
+        let nitroTargetSpeed = max(
+            speedCurveTarget + nitroFlatSpeedBonus,
+            speedCurveTarget * nitroSpeedMultiplier
+        )
+        let activeSpeedTarget = nitroWasActive ? nitroTargetSpeed : speedCurveTarget
         if usesVehiclePlayer {
-            targetForwardSpeed = speedCurveTarget
-            let accelerationRate: Float = targetForwardSpeed > currentForwardSpeed ? 5.8 : 4.2
+            targetForwardSpeed = activeSpeedTarget
+            let accelerationRate = targetForwardSpeed > currentForwardSpeed
+                ? vehicleTuning.accelerationRate
+                : vehicleTuning.decelerationRate
             let maxDelta = accelerationRate * Float(deltaTime)
             let speedDelta = targetForwardSpeed - currentForwardSpeed
             currentForwardSpeed += max(-maxDelta, min(maxDelta, speedDelta))
         } else {
-            currentForwardSpeed = speedCurveTarget
+            currentForwardSpeed = activeSpeedTarget
         }
-        distanceTravelled += currentForwardSpeed * Float(deltaTime)
+        let worldMotionSpeed = effectiveWorldMotionSpeed(for: currentForwardSpeed)
+        distanceTravelled += worldMotionSpeed * Float(deltaTime)
+        let speedProgressMultiplier = max(0.70, min(worldMotionSpeed / 18.0, 1.85))
+        displayedDistanceTravelled += worldMotionSpeed * speedProgressMultiplier * Float(deltaTime)
         updateVehicleHandling(deltaTime: deltaTime)
 
-        let nextScore = Int(distanceTravelled * 1.8)
-        if nextScore != currentScore {
-            currentScore = nextScore
+        let nextNitroSeconds = nitroRemainingTime > 0 ? Int(ceil(nitroRemainingTime)) : 0
+        if nextNitroSeconds != currentNitroReportedSeconds {
+            currentNitroReportedSeconds = nextNitroSeconds
+            notifyNitroStateChange(
+                isActive: nextNitroSeconds > 0,
+                remainingSeconds: nextNitroSeconds
+            )
+        }
+
+        let nextSpeed = speedDisplayValue(for: currentForwardSpeed)
+        let nextDistance = Int(displayedDistanceTravelled)
+        let nextScore = Int(displayedDistanceTravelled * 1.8)
+        let didSpeedChange = nextSpeed != currentReportedSpeed
+        let didDistanceChange = nextDistance != currentDistance
+        let didScoreChange = nextScore != currentScore
+        if didSpeedChange || didDistanceChange || didScoreChange {
+            if didSpeedChange {
+                currentReportedSpeed = nextSpeed
+            }
+            if didDistanceChange {
+                currentDistance = nextDistance
+            }
+            if didScoreChange {
+                currentScore = nextScore
+            }
+
             DispatchQueue.main.async { [weak self] in
-                self?.onScoreChange?(nextScore)
+                if didSpeedChange {
+                    self?.onSpeedChange?(nextSpeed)
+                }
+                if didDistanceChange {
+                    self?.onDistanceChange?(nextDistance)
+                }
+                if didScoreChange {
+                    self?.onScoreChange?(nextScore)
+                }
             }
         }
 
@@ -322,9 +461,13 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         currentLaneIndex = nextLaneIndex
 
         if usesVehiclePlayer {
+            let stats = VehicleCatalog.stats(for: selectedGarageVehicleIndex)
+            let handlingStat = Float(stats.handling - 1) / 9
+            let stabilityStat = Float(stats.stability - 1) / 9
+            let twitchFactor = 1 + (1 - stabilityStat) * 0.35
             playerTargetLaneX = lanePositions[nextLaneIndex]
-            playerLateralVelocity += Float(direction) * 5.4
-            playerSteerInput = max(-1, min(1, playerSteerInput + Float(direction) * 0.9))
+            playerLateralVelocity += Float(direction) * (3.6 + handlingStat * 4.6)
+            playerSteerInput = max(-1, min(1, playerSteerInput + Float(direction) * (0.40 + handlingStat * 0.85) * twitchFactor))
             return
         }
 
@@ -396,6 +539,21 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         lastUpdateTime = 0
     }
 
+    @discardableResult
+    func activateNitro(duration: TimeInterval) -> Bool {
+        guard !isAwaitingStart,
+              !isGameOver,
+              duration > 0,
+              nitroRemainingTime <= 0 else {
+            return false
+        }
+
+        nitroRemainingTime = duration
+        currentNitroReportedSeconds = Int(ceil(duration))
+        notifyNitroStateChange(isActive: true, remainingSeconds: currentNitroReportedSeconds)
+        return true
+    }
+
     func setSelectedGarageVehicle(index: Int) {
         guard !garageVehicleAppearances.isEmpty else {
             return
@@ -407,6 +565,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         selectedGarageVehicleIndex = clampedIndex
+        currentForwardSpeed = currentVehicleTuning.baseForwardSpeed
+        targetForwardSpeed = currentVehicleTuning.baseForwardSpeed
         buildPlayer()
     }
 
@@ -471,9 +631,13 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         lastUpdateTime = 0
         spawnAccumulator = 0
         distanceTravelled = 0
+        displayedDistanceTravelled = 0
+        currentDistance = 0
         currentScore = 0
-        currentForwardSpeed = 16
-        targetForwardSpeed = 16
+        resetNitroState(notify: true)
+        currentForwardSpeed = currentVehicleTuning.baseForwardSpeed
+        targetForwardSpeed = currentVehicleTuning.baseForwardSpeed
+        currentReportedSpeed = speedDisplayValue(for: currentVehicleTuning.baseForwardSpeed)
         playerTargetLaneX = lanePositions[currentLaneIndex]
         playerLateralVelocity = 0
         playerSteerInput = 0
@@ -495,6 +659,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         startPlayerRunLoop()
 
         DispatchQueue.main.async { [weak self] in
+            self?.onSpeedChange?(self?.currentReportedSpeed ?? 0)
+            self?.onDistanceChange?(0)
             self?.onScoreChange?(0)
             self?.onRestart?()
         }
@@ -722,7 +888,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     private func updateTrack(deltaTime: TimeInterval) {
-        let movement = currentForwardSpeed * Float(deltaTime)
+        let movement = effectiveWorldMotionSpeed(for: currentForwardSpeed) * Float(deltaTime)
         let totalTrackLength = roadSegmentLength * Float(roadSegmentCount)
 
         for node in floorSegmentNodes {
@@ -748,7 +914,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     private func updateSideProps(deltaTime: TimeInterval) {
-        let movement = currentForwardSpeed * Float(deltaTime) * 0.94
+        let movement = effectiveWorldMotionSpeed(for: currentForwardSpeed) * Float(deltaTime) * 0.94
         let totalDepth = tunnelModuleSpacing * Float(max(sidePropNodes.count, 1))
 
         for node in sidePropNodes {
@@ -760,11 +926,20 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     }
 
     private func updateObstacles(deltaTime: TimeInterval) {
-        let movement = currentForwardSpeed * Float(deltaTime)
+        let movement = effectiveWorldMotionSpeed(for: currentForwardSpeed) * Float(deltaTime)
         var remainingObstacles: [ActiveObstacle] = []
+        let playerZ = playerRootNode.presentation.position.z
 
-        for obstacle in activeObstacles {
+        for var obstacle in activeObstacles {
             obstacle.node.position.z += movement
+
+            if !obstacle.hasRegisteredOvertake,
+               obstacle.node.position.z > playerZ + obstacle.collisionDistance {
+                obstacle.hasRegisteredOvertake = true
+                DispatchQueue.main.async { [weak self] in
+                    self?.onVehicleOvertake?()
+                }
+            }
 
             if obstacle.node.position.z <= obstacleRemoveZ {
                 remainingObstacles.append(obstacle)
@@ -784,11 +959,12 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
     private func detectCollisions() {
         let playerPosition = playerRootNode.presentation.position
+        let collisionHalfWidth = currentVehicleTuning.collisionHalfWidth
 
         for obstacle in activeObstacles {
             let obstaclePosition = obstacle.node.presentation.position
             if abs(obstaclePosition.z - playerPosition.z) < obstacle.collisionDistance,
-               abs(obstaclePosition.x - playerPosition.x) < 1.45 {
+               abs(obstaclePosition.x - playerPosition.x) < collisionHalfWidth {
                 triggerGameOver()
                 return
             }
@@ -801,11 +977,17 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         let dt = Float(deltaTime)
-        let speedRatio = min(max((currentForwardSpeed - 16) / 10, 0), 1)
-        let responsiveness = 1 - speedRatio * 0.28
-        let springStrength: Float = 26 * responsiveness
-        let damping: Float = 8.8
-        let maxLateralSpeed: Float = 7.4 - speedRatio * 1.2
+        let tuning = currentVehicleTuning
+        let speedRange = max(tuning.maxForwardSpeed - tuning.baseForwardSpeed, 0.01)
+        let speedRatio = min(max((currentForwardSpeed - tuning.baseForwardSpeed) / speedRange, 0), 1)
+        let gripPenalty = 0.12 + (1 - tuning.highSpeedGrip) * 0.85
+        let responsiveness = max(0.30, 1 - speedRatio * gripPenalty)
+        let springStrength = tuning.handlingSpring * responsiveness
+        let damping = tuning.handlingDamping
+        let maxLateralSpeed = max(
+            3.1,
+            tuning.maxLateralSpeed - speedRatio * (1.2 + (1 - tuning.highSpeedGrip) * 2.4)
+        )
 
         let laneError = playerTargetLaneX - playerRootNode.position.x
         let lateralAcceleration = laneError * springStrength - playerLateralVelocity * damping
@@ -818,22 +1000,55 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             playerLateralVelocity = 0
         }
 
-        let steerRecovery: Float = min(dt * 5.5, 1)
+        let steerRecovery = min(dt * tuning.steerRecovery, 1)
         playerSteerInput += (0 - playerSteerInput) * steerRecovery
 
-        let targetYaw = max(-0.18, min(0.18, -playerLateralVelocity * 0.035 - playerSteerInput * 0.08))
-        let targetRoll = max(-0.14, min(0.14, playerLateralVelocity * 0.028 + playerSteerInput * 0.06))
-        let bodyBlend: Float = min(dt * 7.0, 1)
+        let targetYaw = max(
+            -0.24,
+            min(0.24, -playerLateralVelocity * tuning.bodyYawFactor - playerSteerInput * (tuning.bodyYawFactor * 2.3))
+        )
+        let targetRoll = max(
+            -0.18,
+            min(0.18, playerLateralVelocity * tuning.bodyRollFactor + playerSteerInput * (tuning.bodyRollFactor * 2.3))
+        )
+        let bodyBlend = min(dt * (4.6 + tuning.highSpeedGrip * 4.8), 1)
         vehicleBodyYaw += (targetYaw - vehicleBodyYaw) * bodyBlend
         vehicleBodyRoll += (targetRoll - vehicleBodyRoll) * bodyBlend
 
-        let suspensionBob = sin(distanceTravelled * 0.48) * (0.012 + speedRatio * 0.012)
-        let lateralLoad = min(abs(playerLateralVelocity) * 0.010, 0.05)
+        let suspensionBob = sin(distanceTravelled * 0.48) * (0.010 + speedRatio * (0.010 + (1 - tuning.highSpeedGrip) * 0.016))
+        let lateralLoad = min(abs(playerLateralVelocity) * (0.010 + (1 - tuning.highSpeedGrip) * 0.008), 0.07)
         playerBodyNode.position.y = playerBodyRestY + suspensionBob - lateralLoad
         playerBodyNode.eulerAngles = SCNVector3(-0.02 - speedRatio * 0.01, vehicleBodyYaw, vehicleBodyRoll)
 
         let maneuverIntensity = min(abs(playerLateralVelocity) / max(maxLateralSpeed, 0.01), 1)
         updateExhaustSmoke(maneuverIntensity: maneuverIntensity)
+    }
+
+    private func effectiveWorldMotionSpeed(for forwardSpeed: Float) -> Float {
+        let globalSpeedRatio = min(max((forwardSpeed - 14.0) / 18.0, 0), 1)
+        let motionMultiplier = 0.78 + globalSpeedRatio * 0.38
+        return forwardSpeed * motionMultiplier
+    }
+
+    private func speedDisplayValue(for forwardSpeed: Float) -> Int {
+        Int((effectiveWorldMotionSpeed(for: forwardSpeed) * 5.25).rounded())
+    }
+
+    private func resetNitroState(notify: Bool) {
+        nitroRemainingTime = 0
+        currentNitroReportedSeconds = 0
+
+        guard notify else {
+            return
+        }
+
+        notifyNitroStateChange(isActive: false, remainingSeconds: 0)
+    }
+
+    private func notifyNitroStateChange(isActive: Bool, remainingSeconds: Int) {
+        DispatchQueue.main.async { [weak self] in
+            self?.onNitroStateChange?(isActive, remainingSeconds)
+        }
     }
 
     private func spawnObstacle() {
@@ -845,7 +1060,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             ActiveObstacle(
                 node: obstacle.node,
                 laneIndex: laneIndex,
-                collisionDistance: obstacle.collisionDistance
+                collisionDistance: obstacle.collisionDistance,
+                hasRegisteredOvertake: false
             )
         )
     }
@@ -1079,7 +1295,6 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             pickupTemplate,
             taxiTemplate,
             policeSedanTemplate,
-            limousineTemplate,
             policeSportsTemplate,
             monsterTruckTemplate,
         ]
@@ -1088,6 +1303,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
     private var trafficVehicleTemplates: [SCNNode] {
         let roadOnlyTemplates: [SCNNode?] = [
+            limousineTemplate,
             ambulanceTemplate,
             busTemplate,
             busTemplate,
@@ -1594,6 +1810,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         isGameOver = true
+        resetNitroState(notify: true)
         stopExhaustSmoke()
         playerRootNode.removeAction(forKey: "jump")
         playerBodyNode.removeAction(forKey: "runBounce")

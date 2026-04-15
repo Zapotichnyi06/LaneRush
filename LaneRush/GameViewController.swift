@@ -54,6 +54,18 @@ final class GameViewController: UIViewController {
 
     private let sceneView = SCNView()
     private let scoreLabel = UILabel()
+    private let runStatusStackView = UIStackView()
+    private let runCoinsCardView = UIView()
+    private let runCoinsIconView = UIImageView()
+    private let runCoinsValueLabel = UILabel()
+    private let runDistanceCardView = UIView()
+    private let runDistanceIconView = UIImageView()
+    private let runDistanceValueLabel = UILabel()
+    private let speedometerCardView = UIView()
+    private let speedometerIconView = UIImageView()
+    private let speedometerValueLabel = UILabel()
+    private let nitroButton = UIButton(type: .system)
+    private let coinGainLabel = UILabel()
     private let menuOverlayView = UIView()
     private let menuCardView = UIView()
     private let centerStartButton = UIButton(type: .system)
@@ -68,11 +80,29 @@ final class GameViewController: UIViewController {
     private let menuSubtitleLabel = UILabel()
     private let menuDetailContainerView = UIView()
     private let menuDetailLabel = UILabel()
+    private let homeStatusStackView = UIStackView()
+    private let homeCurrencyCardView = UIView()
+    private let homeCurrencyIconView = UIImageView()
+    private let homeCurrencyValueLabel = UILabel()
+    private let homeRecordCardView = UIView()
+    private let homeRecordIconView = UIImageView()
+    private let homeRecordValueLabel = UILabel()
+    private let settingsControlsStackView = UIStackView()
+    private let menuMusicSwitch = UISwitch()
+    private let gameMusicSwitch = UISwitch()
+    private let menuBalanceLabel = UILabel()
     private let menuFooterLabel = UILabel()
     private let garageControlsStackView = UIStackView()
     private let garageNavigationStackView = UIStackView()
+    private let garageActionRowStackView = UIStackView()
     private let garagePreviousButton = UIButton(type: .system)
     private let garageSelectButton = UIButton(type: .system)
+    private let garageNitroUpgradeButton = UIButton(type: .system)
+    private let garageNitroDimView = UIView()
+    private let garageNitroPanelView = UIView()
+    private let garageNitroPanelTitleLabel = UILabel()
+    private let garageNitroPanelStatusLabel = UILabel()
+    private let garageNitroActionButton = UIButton(type: .system)
     private let garageNextButton = UIButton(type: .system)
     private let settingsButton = UIButton(type: .system)
     private let recordsButton = UIButton(type: .system)
@@ -82,6 +112,7 @@ final class GameViewController: UIViewController {
     private let restartButton = UIButton(type: .system)
     private let menuButton = UIButton(type: .system)
     private let gameScene = GameScene()
+    private let audioManager = AudioManager()
     private let menuAccentColor = UIColor.white
     private let menuAccentGlowColor = UIColor(white: 1, alpha: 0.08)
     private let menuCardColor = UIColor(white: 0.06, alpha: 0.96)
@@ -93,91 +124,110 @@ final class GameViewController: UIViewController {
     private var menuMode: MenuMode = .start
     private var startMenuSection: StartMenuSection = .home
     private var coinBalance = 0
+    private var currentRunCoins = 0
+    private var currentRunDistance = 0
+    private var currentRunSpeed = 0
+    private var nitroOwnedVehicleIndices: Set<Int> = []
+    private var nitroUpgradeLevelsByVehicleIndex: [Int: Int] = [:]
+    private var nitroRemainingSeconds = 0
+    private var isNitroUsedThisRun = false
+    private var isNitroActive = false
+    private var isGarageNitroPanelPresented = false
     private var ownedGarageVehicleIndices: Set<Int> = [0]
-    private var hasAwardedCoinsForCurrentRun = false
     private var selectedGarageVehicleIndex = 0
     private var garagePreviewVehicleIndex = 0
     private let coinBalanceDefaultsKey = "economy.coinBalance"
     private let ownedGarageVehiclesDefaultsKey = "economy.ownedGarageVehicleIndices"
     private let garageSelectionDefaultsKey = "garage.selectedVehicleIndex"
+    private let garageCatalogVersionDefaultsKey = "garage.catalogVersion"
+    private let nitroOwnedVehicleIndicesDefaultsKey = "garage.nitroOwnedVehicleIndices"
+    private let nitroUpgradeLevelsDefaultsKey = "garage.nitroUpgradeLevels"
+    private let legacyNitroUpgradeLevelDefaultsKey = "garage.nitroUpgradeLevel"
+    private let menuMusicEnabledDefaultsKey = "settings.audio.menuMusicEnabled"
+    private let gameMusicEnabledDefaultsKey = "settings.audio.gameMusicEnabled"
+    private let bestScoreDefaultsKey = "records.bestScore"
+    private let economyVersionDefaultsKey = "economy.version"
+    private let currentEconomyVersion = 2
+    private let currentGarageCatalogVersion = 2
+    private let maxNitroUpgradeLevel = 5
+    private let nitroPurchaseCost = 4_000
+    private let nitroUpgradeCosts = [2_500, 5_000, 8_000, 12_000, 17_000]
+    private let removedLimousineLegacyIndex = 10
+    private var isMenuMusicEnabled = true
+    private var isGameMusicEnabled = true
+    private var bestScore = 0
     private let garageVehicles: [GarageVehicle] = [
         GarageVehicle(
             title: "CITY HATCH",
             subtitle: "Short urban hatchback for quick lane changes.",
-            detailText: "CLASS  Hatchback\nPRICE  Free\nSTYLE  Compact city body",
+            detailText: "CLASS  Hatchback\nSTYLE  Compact city body",
             price: 0
         ),
         GarageVehicle(
             title: "STREET SEDAN",
             subtitle: "Balanced everyday sedan with a clean low profile.",
-            detailText: "CLASS  Sedan\nPRICE  180 coins\nSTYLE  Smooth city shell",
-            price: 180
+            detailText: "CLASS  Sedan\nSTYLE  Smooth city shell",
+            price: 18_900
         ),
         GarageVehicle(
             title: "METRO SPORT",
             subtitle: "Sharp low sports car built for fast tunnel runs.",
-            detailText: "CLASS  Sports coupe\nPRICE  340 coins\nSTYLE  Bold aero body",
-            price: 340
+            detailText: "CLASS  Sports coupe\nSTYLE  Bold aero body",
+            price: 34_500
         ),
         GarageVehicle(
             title: "SUNSET ROADSTER",
             subtitle: "Open roadster silhouette with a sleek front line.",
-            detailText: "CLASS  Roadster\nPRICE  520 coins\nSTYLE  Light fast frame",
-            price: 520
+            detailText: "CLASS  Roadster\nSTYLE  Light fast frame",
+            price: 41_900
         ),
         GarageVehicle(
             title: "IRON MUSCLE",
             subtitle: "Heavy muscle body with a raw classic street stance.",
-            detailText: "CLASS  Muscle car\nPRICE  690 coins\nSTYLE  Wide hood and deep rear",
-            price: 690
+            detailText: "CLASS  Muscle car\nSTYLE  Wide hood and deep rear",
+            price: 46_500
         ),
         GarageVehicle(
             title: "TWIN MUSCLE",
             subtitle: "Second-gen muscle machine with a tougher race shell.",
-            detailText: "CLASS  Muscle GT\nPRICE  840 coins\nSTYLE  Long body and power trim",
-            price: 840
+            detailText: "CLASS  Muscle GT\nSTYLE  Long body and power trim",
+            price: 52_900
         ),
         GarageVehicle(
             title: "NIGHT SUV",
             subtitle: "Tall street SUV with a steady wide stance.",
-            detailText: "CLASS  SUV\nPRICE  990 coins\nSTYLE  Elevated body and dark trim",
-            price: 990
+            detailText: "CLASS  SUV\nSTYLE  Elevated body and dark trim",
+            price: 38_400
         ),
         GarageVehicle(
             title: "URBAN PICKUP",
             subtitle: "Pickup shell with extra mass and a rugged rear bed.",
-            detailText: "CLASS  Pickup\nPRICE  1180 coins\nSTYLE  Utility body and raised ride",
-            price: 1180
+            detailText: "CLASS  Pickup\nSTYLE  Utility body and raised ride",
+            price: 44_900
         ),
         GarageVehicle(
             title: "CITY TAXI",
             subtitle: "Bright taxi favorite that stands out in the lane pack.",
-            detailText: "CLASS  Taxi sedan\nPRICE  1390 coins\nSTYLE  Service body and roof light",
-            price: 1390
+            detailText: "CLASS  Taxi sedan\nSTYLE  Service body and roof light",
+            price: 29_800
         ),
         GarageVehicle(
             title: "PATROL SEDAN",
             subtitle: "Pursuit sedan with police trim and a hard front face.",
-            detailText: "CLASS  Patrol sedan\nPRICE  1980 coins\nSTYLE  Light bar and interceptor body",
-            price: 1980
-        ),
-        GarageVehicle(
-            title: "ROYAL LIMO",
-            subtitle: "Long luxury limousine with an extended premium shell.",
-            detailText: "CLASS  Limousine\nPRICE  2280 coins\nSTYLE  Elite stretch body",
-            price: 2280
+            detailText: "CLASS  Patrol sedan\nSTYLE  Light bar and interceptor body",
+            price: 57_500
         ),
         GarageVehicle(
             title: "PATROL SPORT",
             subtitle: "Fast police sports car built for aggressive pursuit runs.",
-            detailText: "CLASS  Police sports\nPRICE  2580 coins\nSTYLE  Pursuit aero trim",
-            price: 2580
+            detailText: "CLASS  Police sports\nSTYLE  Pursuit aero trim",
+            price: 68_500
         ),
         GarageVehicle(
             title: "TITAN MONSTER",
             subtitle: "Huge lifted truck with oversized tires and a wild stance.",
-            detailText: "CLASS  Monster truck\nPRICE  3180 coins\nSTYLE  Tall ride and giant wheels",
-            price: 3180
+            detailText: "CLASS  Monster truck\nSTYLE  Tall ride and giant wheels",
+            price: 78_000
         ),
     ]
 
@@ -198,6 +248,10 @@ final class GameViewController: UIViewController {
         [settingsButton, recordsButton, garageButton, shopButton]
     }
 
+    private var currentEngineSoundProfile: EngineSoundProfile {
+        engineSoundProfile(for: selectedGarageVehicleIndex)
+    }
+
     private func configureSceneView() {
         sceneView.backgroundColor = .black
         sceneView.scene = gameScene
@@ -211,15 +265,139 @@ final class GameViewController: UIViewController {
     }
 
     private func presentInitialScene() {
-        scoreLabel.text = "Score 0"
         scoreLabel.isHidden = true
+        resetRunStatusContent()
+        runStatusStackView.isHidden = true
+        speedometerCardView.isHidden = true
+        restoreAudioSettings()
         restoreEconomyState()
+        restoreBestScore()
         restoreGarageSelection()
+        restoreNitroState()
+        resetNitroRunState()
         showStartMenu(section: .home)
+        audioManager.enterMenu(menuMusicEnabled: isMenuMusicEnabled)
+    }
+
+    private func engineSoundProfile(for vehicleIndex: Int) -> EngineSoundProfile {
+        switch vehicleIndex {
+        case 2, 3, 10:
+            return .sport
+        case 4, 5:
+            return .muscle
+        case 6, 7, 11:
+            return .heavy
+        default:
+            return .light
+        }
+    }
+
+    private var isInMenuAudioContext: Bool {
+        !menuOverlayView.isHidden
+    }
+
+    private var isInRaceAudioContext: Bool {
+        menuOverlayView.isHidden
+    }
+
+    private func restoreAudioSettings() {
+        let defaults = UserDefaults.standard
+        if let savedValue = defaults.object(forKey: menuMusicEnabledDefaultsKey) as? Bool {
+            isMenuMusicEnabled = savedValue
+        } else {
+            isMenuMusicEnabled = true
+        }
+
+        if let savedValue = defaults.object(forKey: gameMusicEnabledDefaultsKey) as? Bool {
+            isGameMusicEnabled = savedValue
+        } else {
+            isGameMusicEnabled = true
+        }
+    }
+
+    private func saveAudioSettings() {
+        UserDefaults.standard.set(isMenuMusicEnabled, forKey: menuMusicEnabledDefaultsKey)
+        UserDefaults.standard.set(isGameMusicEnabled, forKey: gameMusicEnabledDefaultsKey)
+    }
+
+    private func restoreBestScore() {
+        bestScore = max(0, UserDefaults.standard.integer(forKey: bestScoreDefaultsKey))
+    }
+
+    private func saveBestScore() {
+        UserDefaults.standard.set(bestScore, forKey: bestScoreDefaultsKey)
+    }
+
+    private func restoreNitroState() {
+        let defaults = UserDefaults.standard
+        let savedCatalogVersion = defaults.integer(forKey: garageCatalogVersionDefaultsKey)
+
+        let savedNitroOwnedIndices = (defaults.array(forKey: nitroOwnedVehicleIndicesDefaultsKey) as? [Int] ?? [])
+            .compactMap { migrateGarageIndexIfNeeded($0, savedCatalogVersion: savedCatalogVersion) }
+            .filter { garageVehicles.indices.contains($0) }
+        nitroOwnedVehicleIndices = Set(savedNitroOwnedIndices)
+
+        let savedUpgradeLevels = defaults.dictionary(forKey: nitroUpgradeLevelsDefaultsKey) as? [String: Int] ?? [:]
+        nitroUpgradeLevelsByVehicleIndex = Dictionary(
+            uniqueKeysWithValues: savedUpgradeLevels.compactMap { key, value in
+                guard let rawIndex = Int(key),
+                      let migratedIndex = migrateGarageIndexIfNeeded(rawIndex, savedCatalogVersion: savedCatalogVersion),
+                      garageVehicles.indices.contains(migratedIndex) else {
+                    return nil
+                }
+
+                return (migratedIndex, max(0, min(maxNitroUpgradeLevel, value)))
+            }
+        )
+        nitroUpgradeLevelsByVehicleIndex = nitroUpgradeLevelsByVehicleIndex.filter { nitroOwnedVehicleIndices.contains($0.key) }
+
+        if defaults.object(forKey: nitroOwnedVehicleIndicesDefaultsKey) == nil,
+           defaults.object(forKey: nitroUpgradeLevelsDefaultsKey) == nil,
+           defaults.object(forKey: legacyNitroUpgradeLevelDefaultsKey) != nil,
+           garageVehicles.indices.contains(selectedGarageVehicleIndex) {
+            let legacyLevel = max(0, min(maxNitroUpgradeLevel, defaults.integer(forKey: legacyNitroUpgradeLevelDefaultsKey)))
+            nitroOwnedVehicleIndices.insert(selectedGarageVehicleIndex)
+            nitroUpgradeLevelsByVehicleIndex[selectedGarageVehicleIndex] = legacyLevel
+        }
+
+        saveNitroState()
+    }
+
+    private func saveNitroState() {
+        UserDefaults.standard.set(Array(nitroOwnedVehicleIndices).sorted(), forKey: nitroOwnedVehicleIndicesDefaultsKey)
+        let encodedLevels = Dictionary(uniqueKeysWithValues: nitroUpgradeLevelsByVehicleIndex.map { (String($0.key), $0.value) })
+        UserDefaults.standard.set(encodedLevels, forKey: nitroUpgradeLevelsDefaultsKey)
+    }
+
+    private func migrateGarageIndexIfNeeded(_ index: Int, savedCatalogVersion: Int) -> Int? {
+        guard savedCatalogVersion < currentGarageCatalogVersion else {
+            return index
+        }
+
+        if index == removedLimousineLegacyIndex {
+            return nil
+        }
+
+        return index > removedLimousineLegacyIndex ? index - 1 : index
+    }
+
+    private func audioSettingsStatusText() -> String {
+        let menuState = isMenuMusicEnabled ? "ON" : "OFF"
+        let gameState = isGameMusicEnabled ? "ON" : "OFF"
+        return "Menu music \(menuState) • Game music \(gameState)"
+    }
+
+    private func updateBestScoreIfNeeded(with score: Int) {
+        guard score > bestScore else {
+            return
+        }
+
+        bestScore = score
+        saveBestScore()
     }
 
     private func configureOverlay() {
-        [scoreLabel, menuOverlayView].forEach {
+        [scoreLabel, runStatusStackView, speedometerCardView, nitroButton, coinGainLabel, menuOverlayView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -231,6 +409,72 @@ final class GameViewController: UIViewController {
         scoreLabel.layer.shadowOpacity = 0.35
         scoreLabel.layer.shadowRadius = 4
         scoreLabel.layer.shadowOffset = CGSize(width: 0, height: 2)
+        scoreLabel.isHidden = true
+
+        runStatusStackView.translatesAutoresizingMaskIntoConstraints = false
+        runStatusStackView.axis = .vertical
+        runStatusStackView.alignment = .fill
+        runStatusStackView.distribution = .fillEqually
+        runStatusStackView.spacing = 8
+        runStatusStackView.isHidden = true
+
+        configureHomeStatusCard(
+            runCoinsCardView,
+            iconView: runCoinsIconView,
+            valueLabel: runCoinsValueLabel,
+            systemImageName: "centsign.circle.fill",
+            iconTintColor: UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1)
+        )
+        configureHomeStatusCard(
+            runDistanceCardView,
+            iconView: runDistanceIconView,
+            valueLabel: runDistanceValueLabel,
+            systemImageName: "location.north.line.fill",
+            iconTintColor: UIColor(red: 0.90, green: 0.92, blue: 1.0, alpha: 1)
+        )
+        runStatusStackView.addArrangedSubview(runCoinsCardView)
+        runStatusStackView.addArrangedSubview(runDistanceCardView)
+
+        configureHomeStatusCard(
+            speedometerCardView,
+            iconView: speedometerIconView,
+            valueLabel: speedometerValueLabel,
+            systemImageName: "gauge",
+            iconTintColor: UIColor(red: 0.92, green: 0.96, blue: 1.0, alpha: 1)
+        )
+        speedometerCardView.isHidden = true
+        speedometerValueLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 18, weight: .black)
+
+        var nitroConfiguration = UIButton.Configuration.filled()
+        nitroConfiguration.image = UIImage(systemName: "bolt.fill")
+        nitroConfiguration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 22, weight: .black)
+        nitroConfiguration.imagePlacement = .top
+        nitroConfiguration.imagePadding = 8
+        nitroConfiguration.cornerStyle = .large
+        nitroConfiguration.titleAlignment = .center
+        nitroConfiguration.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 10, bottom: 12, trailing: 10)
+        nitroButton.configuration = nitroConfiguration
+        nitroButton.titleLabel?.numberOfLines = 2
+        nitroButton.titleLabel?.textAlignment = .center
+        nitroButton.titleLabel?.adjustsFontSizeToFitWidth = true
+        nitroButton.titleLabel?.minimumScaleFactor = 0.72
+        nitroButton.contentHorizontalAlignment = .center
+        nitroButton.layer.shadowColor = UIColor.black.cgColor
+        nitroButton.layer.shadowOpacity = 0.24
+        nitroButton.layer.shadowRadius = 12
+        nitroButton.layer.shadowOffset = CGSize(width: 0, height: 8)
+        nitroButton.addTarget(self, action: #selector(handleNitroButtonTap), for: .touchUpInside)
+        nitroButton.isHidden = true
+
+        coinGainLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 28, weight: .black)
+        coinGainLabel.textColor = UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1)
+        coinGainLabel.textAlignment = .center
+        coinGainLabel.text = "+1"
+        coinGainLabel.alpha = 0
+        coinGainLabel.layer.shadowColor = UIColor.black.cgColor
+        coinGainLabel.layer.shadowOpacity = 0.38
+        coinGainLabel.layer.shadowRadius = 8
+        coinGainLabel.layer.shadowOffset = CGSize(width: 0, height: 3)
 
         menuOverlayView.backgroundColor = UIColor(white: 0.01, alpha: 0.80)
 
@@ -244,6 +488,31 @@ final class GameViewController: UIViewController {
         menuCardView.layer.shadowRadius = 28
         menuCardView.layer.shadowOffset = CGSize(width: 0, height: 16)
         menuOverlayView.addSubview(menuCardView)
+
+        homeStatusStackView.translatesAutoresizingMaskIntoConstraints = false
+        homeStatusStackView.axis = .vertical
+        homeStatusStackView.alignment = .fill
+        homeStatusStackView.distribution = .fillEqually
+        homeStatusStackView.spacing = 8
+        homeStatusStackView.isHidden = true
+        menuOverlayView.addSubview(homeStatusStackView)
+
+        configureHomeStatusCard(
+            homeCurrencyCardView,
+            iconView: homeCurrencyIconView,
+            valueLabel: homeCurrencyValueLabel,
+            systemImageName: "centsign.circle.fill",
+            iconTintColor: UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1)
+        )
+        configureHomeStatusCard(
+            homeRecordCardView,
+            iconView: homeRecordIconView,
+            valueLabel: homeRecordValueLabel,
+            systemImageName: "trophy.fill",
+            iconTintColor: UIColor(red: 0.90, green: 0.92, blue: 1.0, alpha: 1)
+        )
+        homeStatusStackView.addArrangedSubview(homeCurrencyCardView)
+        homeStatusStackView.addArrangedSubview(homeRecordCardView)
 
         centerStartButton.translatesAutoresizingMaskIntoConstraints = false
         centerStartButton.backgroundColor = .clear
@@ -317,21 +586,54 @@ final class GameViewController: UIViewController {
         menuSubtitleLabel.textAlignment = .center
         menuSubtitleLabel.numberOfLines = 0
 
+        menuDetailLabel.translatesAutoresizingMaskIntoConstraints = false
         menuDetailLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
         menuDetailLabel.textColor = menuAccentColor
-        menuDetailLabel.textAlignment = .center
+        menuDetailLabel.textAlignment = .left
         menuDetailLabel.numberOfLines = 0
+        menuDetailLabel.setContentCompressionResistancePriority(.required, for: .vertical)
 
         menuDetailContainerView.translatesAutoresizingMaskIntoConstraints = false
         menuDetailContainerView.layer.cornerRadius = 20
         menuDetailContainerView.layer.borderWidth = 1
         menuDetailContainerView.clipsToBounds = true
+        menuDetailContainerView.setContentCompressionResistancePriority(.required, for: .vertical)
         menuDetailContainerView.addSubview(menuDetailLabel)
+
+        settingsControlsStackView.translatesAutoresizingMaskIntoConstraints = false
+        settingsControlsStackView.axis = .vertical
+        settingsControlsStackView.alignment = .fill
+        settingsControlsStackView.distribution = .fill
+        settingsControlsStackView.spacing = 12
+        settingsControlsStackView.isHidden = true
+
+        settingsControlsStackView.addArrangedSubview(
+            makeSettingsToggleRow(
+                title: "MENU MUSIC",
+                subtitle: "Background track while you browse the menu.",
+                toggleSwitch: menuMusicSwitch,
+                action: #selector(handleMenuMusicSwitchChanged)
+            )
+        )
+        settingsControlsStackView.addArrangedSubview(
+            makeSettingsToggleRow(
+                title: "GAME MUSIC",
+                subtitle: "Race soundtrack during active runs.",
+                toggleSwitch: gameMusicSwitch,
+                action: #selector(handleGameMusicSwitchChanged)
+            )
+        )
 
         menuFooterLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         menuFooterLabel.textColor = UIColor.white.withAlphaComponent(0.72)
         menuFooterLabel.textAlignment = .center
         menuFooterLabel.numberOfLines = 0
+
+        menuBalanceLabel.font = UIFont.systemFont(ofSize: 24, weight: .black)
+        menuBalanceLabel.textColor = .white
+        menuBalanceLabel.textAlignment = .center
+        menuBalanceLabel.numberOfLines = 1
+        menuBalanceLabel.isHidden = true
 
         garageControlsStackView.translatesAutoresizingMaskIntoConstraints = false
         garageControlsStackView.axis = .vertical
@@ -346,14 +648,66 @@ final class GameViewController: UIViewController {
         garageNavigationStackView.distribution = .fillEqually
         garageNavigationStackView.spacing = 10
 
+        garageActionRowStackView.translatesAutoresizingMaskIntoConstraints = false
+        garageActionRowStackView.axis = .horizontal
+        garageActionRowStackView.alignment = .fill
+        garageActionRowStackView.distribution = .fill
+        garageActionRowStackView.spacing = 10
+
         configureGarageControlButton(garagePreviousButton, title: "PREV", systemImageName: "chevron.left", filled: false, action: #selector(handleGaragePreviousButtonTap))
         configureGarageControlButton(garageSelectButton, title: "USE", systemImageName: "checkmark", filled: true, action: #selector(handleGarageSelectButtonTap))
+        configureGarageAccessoryButton(garageNitroUpgradeButton, systemImageName: "wrench.and.screwdriver.fill", action: #selector(handleGarageNitroUpgradeButtonTap))
         configureGarageControlButton(garageNextButton, title: "NEXT", systemImageName: "chevron.right", filled: false, action: #selector(handleGarageNextButtonTap))
+        configureGarageControlButton(garageNitroActionButton, title: "BUY NITRO", systemImageName: "bolt.fill", filled: true, action: #selector(handleGarageNitroActionButtonTap))
         [garagePreviousButton, garageNextButton].forEach(garageNavigationStackView.addArrangedSubview)
         garageControlsStackView.addArrangedSubview(garageNavigationStackView)
-        garageControlsStackView.addArrangedSubview(garageSelectButton)
+        garageActionRowStackView.addArrangedSubview(garageSelectButton)
+        garageActionRowStackView.addArrangedSubview(garageNitroUpgradeButton)
+        garageControlsStackView.addArrangedSubview(garageActionRowStackView)
+        garageNitroUpgradeButton.isHidden = true
+        garageNitroDimView.isHidden = true
+        garageNitroPanelView.isHidden = true
 
-        [menuEyebrowLabel, menuTitleLabel, garagePreviewContainerView, menuSubtitleLabel, menuDetailContainerView, menuFooterLabel, garageControlsStackView].forEach {
+        garageNitroDimView.translatesAutoresizingMaskIntoConstraints = false
+        garageNitroDimView.backgroundColor = UIColor.black.withAlphaComponent(0.82)
+        garageNitroDimView.isUserInteractionEnabled = true
+        garageNitroDimView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(handleGarageNitroDimTap)))
+        menuCardView.addSubview(garageNitroDimView)
+
+        garageNitroPanelView.translatesAutoresizingMaskIntoConstraints = false
+        garageNitroPanelView.backgroundColor = UIColor.white.withAlphaComponent(0.04)
+        garageNitroPanelView.layer.cornerRadius = 20
+        garageNitroPanelView.layer.borderWidth = 1
+        garageNitroPanelView.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
+        garageNitroPanelView.layer.shadowColor = UIColor.black.cgColor
+        garageNitroPanelView.layer.shadowOpacity = 0.22
+        garageNitroPanelView.layer.shadowRadius = 18
+        garageNitroPanelView.layer.shadowOffset = CGSize(width: 0, height: 12)
+        menuCardView.addSubview(garageNitroPanelView)
+
+        let garageNitroPanelStackView = UIStackView()
+        garageNitroPanelStackView.translatesAutoresizingMaskIntoConstraints = false
+        garageNitroPanelStackView.axis = .vertical
+        garageNitroPanelStackView.alignment = .fill
+        garageNitroPanelStackView.spacing = 10
+        garageNitroPanelView.addSubview(garageNitroPanelStackView)
+
+        garageNitroPanelTitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        garageNitroPanelTitleLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
+        garageNitroPanelTitleLabel.textColor = menuAccentColor
+        garageNitroPanelTitleLabel.textAlignment = .center
+
+        garageNitroPanelStatusLabel.translatesAutoresizingMaskIntoConstraints = false
+        garageNitroPanelStatusLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        garageNitroPanelStatusLabel.textColor = UIColor.white.withAlphaComponent(0.82)
+        garageNitroPanelStatusLabel.textAlignment = .center
+        garageNitroPanelStatusLabel.numberOfLines = 0
+
+        garageNitroPanelStackView.addArrangedSubview(garageNitroPanelTitleLabel)
+        garageNitroPanelStackView.addArrangedSubview(garageNitroPanelStatusLabel)
+        garageNitroPanelStackView.addArrangedSubview(garageNitroActionButton)
+
+        [menuEyebrowLabel, menuTitleLabel, garagePreviewContainerView, menuSubtitleLabel, menuDetailContainerView, settingsControlsStackView, menuBalanceLabel, menuFooterLabel, garageControlsStackView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             contentStackView.addArrangedSubview($0)
         }
@@ -387,12 +741,33 @@ final class GameViewController: UIViewController {
         [topLeftAccent, topRightAccent, bottomLeftAccent, bottomRightAccent, topGlow, bottomGlow].forEach(menuOverlayView.addSubview)
         menuOverlayView.bringSubviewToFront(menuCardView)
         shortcutButtons.forEach(menuOverlayView.bringSubviewToFront)
+        menuOverlayView.bringSubviewToFront(homeStatusStackView)
         menuCardView.bringSubviewToFront(closeSectionButton)
         menuCardView.bringSubviewToFront(centerStartButton)
+        menuCardView.bringSubviewToFront(garageNitroDimView)
+        menuCardView.bringSubviewToFront(garageNitroPanelView)
 
         NSLayoutConstraint.activate([
             scoreLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 14),
             scoreLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 18),
+
+            runStatusStackView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            runStatusStackView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+            runStatusStackView.widthAnchor.constraint(equalToConstant: 144),
+            runStatusStackView.heightAnchor.constraint(equalToConstant: 92),
+
+            coinGainLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            coinGainLabel.topAnchor.constraint(equalTo: runStatusStackView.bottomAnchor, constant: 12),
+
+            speedometerCardView.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            speedometerCardView.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+            speedometerCardView.widthAnchor.constraint(equalToConstant: 168),
+            speedometerCardView.heightAnchor.constraint(equalToConstant: 52),
+
+            nitroButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -22),
+            nitroButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
+            nitroButton.widthAnchor.constraint(equalToConstant: 92),
+            nitroButton.heightAnchor.constraint(equalToConstant: 92),
 
             menuOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             menuOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -419,6 +794,13 @@ final class GameViewController: UIViewController {
             topRightAccent.widthAnchor.constraint(equalToConstant: 56),
             topRightAccent.heightAnchor.constraint(equalToConstant: 4),
 
+            homeStatusStackView.centerXAnchor.constraint(equalTo: menuOverlayView.centerXAnchor),
+            homeStatusStackView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 28),
+            homeStatusStackView.leadingAnchor.constraint(greaterThanOrEqualTo: settingsButton.trailingAnchor, constant: 12),
+            homeStatusStackView.trailingAnchor.constraint(lessThanOrEqualTo: recordsButton.leadingAnchor, constant: -12),
+            homeStatusStackView.widthAnchor.constraint(equalToConstant: 144),
+            homeStatusStackView.heightAnchor.constraint(equalToConstant: 92),
+
             bottomLeftAccent.leadingAnchor.constraint(equalTo: menuOverlayView.leadingAnchor, constant: 12),
             bottomLeftAccent.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
             bottomLeftAccent.widthAnchor.constraint(equalToConstant: 56),
@@ -433,6 +815,11 @@ final class GameViewController: UIViewController {
             menuCardView.trailingAnchor.constraint(equalTo: menuOverlayView.trailingAnchor),
             menuCardView.topAnchor.constraint(equalTo: menuOverlayView.topAnchor),
             menuCardView.bottomAnchor.constraint(equalTo: menuOverlayView.bottomAnchor),
+
+            garageNitroDimView.leadingAnchor.constraint(equalTo: menuCardView.leadingAnchor),
+            garageNitroDimView.trailingAnchor.constraint(equalTo: menuCardView.trailingAnchor),
+            garageNitroDimView.topAnchor.constraint(equalTo: menuCardView.topAnchor),
+            garageNitroDimView.bottomAnchor.constraint(equalTo: menuCardView.bottomAnchor),
 
             centerStartButton.leadingAnchor.constraint(equalTo: menuCardView.leadingAnchor),
             centerStartButton.trailingAnchor.constraint(equalTo: menuCardView.trailingAnchor),
@@ -466,12 +853,21 @@ final class GameViewController: UIViewController {
             menuDetailLabel.trailingAnchor.constraint(equalTo: menuDetailContainerView.trailingAnchor, constant: -18),
             menuDetailLabel.topAnchor.constraint(equalTo: menuDetailContainerView.topAnchor, constant: 16),
             menuDetailLabel.bottomAnchor.constraint(equalTo: menuDetailContainerView.bottomAnchor, constant: -16),
-            menuDetailContainerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 56),
+            menuDetailContainerView.heightAnchor.constraint(greaterThanOrEqualToConstant: 168),
 
+            garageControlsStackView.widthAnchor.constraint(equalToConstant: 240),
             garageNavigationStackView.widthAnchor.constraint(equalTo: garageControlsStackView.widthAnchor),
+            garageActionRowStackView.widthAnchor.constraint(equalTo: garageControlsStackView.widthAnchor),
             garagePreviousButton.heightAnchor.constraint(equalToConstant: 52),
             garageSelectButton.heightAnchor.constraint(equalToConstant: 52),
-            garageSelectButton.widthAnchor.constraint(equalToConstant: 170),
+            garageNitroUpgradeButton.widthAnchor.constraint(equalTo: garageActionRowStackView.widthAnchor, multiplier: 0.2),
+            garageNitroUpgradeButton.heightAnchor.constraint(equalToConstant: 52),
+            garageNitroPanelView.centerXAnchor.constraint(equalTo: menuCardView.centerXAnchor),
+            garageNitroPanelView.centerYAnchor.constraint(equalTo: menuCardView.centerYAnchor),
+            garageNitroPanelView.widthAnchor.constraint(equalToConstant: 280),
+            garageNitroPanelView.leadingAnchor.constraint(greaterThanOrEqualTo: menuCardView.safeAreaLayoutGuide.leadingAnchor, constant: 22),
+            garageNitroPanelView.trailingAnchor.constraint(lessThanOrEqualTo: menuCardView.safeAreaLayoutGuide.trailingAnchor, constant: -22),
+            garageNitroActionButton.heightAnchor.constraint(equalToConstant: 52),
             garageNextButton.heightAnchor.constraint(equalToConstant: 52),
 
             restartButton.heightAnchor.constraint(equalToConstant: 56),
@@ -496,6 +892,11 @@ final class GameViewController: UIViewController {
             shopButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -28),
             shopButton.widthAnchor.constraint(equalToConstant: 96),
             shopButton.heightAnchor.constraint(equalToConstant: 96),
+
+            garageNitroPanelStackView.leadingAnchor.constraint(equalTo: garageNitroPanelView.leadingAnchor, constant: 16),
+            garageNitroPanelStackView.trailingAnchor.constraint(equalTo: garageNitroPanelView.trailingAnchor, constant: -16),
+            garageNitroPanelStackView.topAnchor.constraint(equalTo: garageNitroPanelView.topAnchor, constant: 16),
+            garageNitroPanelStackView.bottomAnchor.constraint(equalTo: garageNitroPanelView.bottomAnchor, constant: -16),
         ])
 
         contentStackView.setCustomSpacing(18, after: menuStateIconContainerView)
@@ -587,6 +988,130 @@ final class GameViewController: UIViewController {
         button.addTarget(self, action: action, for: .touchUpInside)
     }
 
+    private func configureGarageAccessoryButton(_ button: UIButton, systemImageName: String, action: Selector) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+
+        var configuration = UIButton.Configuration.filled()
+        configuration.image = UIImage(systemName: systemImageName)
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
+        configuration.cornerStyle = .large
+        configuration.contentInsets = NSDirectionalEdgeInsets(top: 14, leading: 0, bottom: 14, trailing: 0)
+        configuration.baseBackgroundColor = UIColor.white.withAlphaComponent(0.07)
+        configuration.baseForegroundColor = .white
+
+        button.configuration = configuration
+        button.layer.cornerRadius = 18
+        button.layer.borderWidth = 1
+        button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+        button.layer.shadowColor = UIColor.black.cgColor
+        button.layer.shadowOpacity = 0.10
+        button.layer.shadowRadius = 12
+        button.layer.shadowOffset = CGSize(width: 0, height: 8)
+        button.addTarget(self, action: action, for: .touchUpInside)
+    }
+
+    private func configureHomeStatusCard(
+        _ cardView: UIView,
+        iconView: UIImageView,
+        valueLabel: UILabel,
+        systemImageName: String,
+        iconTintColor: UIColor
+    ) {
+        cardView.translatesAutoresizingMaskIntoConstraints = false
+        cardView.backgroundColor = menuCardColor
+        cardView.layer.cornerRadius = 18
+        cardView.layer.borderWidth = 1.2
+        cardView.layer.borderColor = UIColor.white.withAlphaComponent(0.14).cgColor
+        cardView.layer.shadowColor = menuAccentGlowColor.cgColor
+        cardView.layer.shadowOpacity = 0.16
+        cardView.layer.shadowRadius = 8
+        cardView.layer.shadowOffset = CGSize(width: 0, height: 6)
+
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.image = UIImage(systemName: systemImageName)
+        iconView.tintColor = iconTintColor
+        iconView.contentMode = .scaleAspectFit
+        cardView.addSubview(iconView)
+
+        valueLabel.translatesAutoresizingMaskIntoConstraints = false
+        valueLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 15, weight: .black)
+        valueLabel.textColor = .white
+        valueLabel.textAlignment = .center
+        valueLabel.adjustsFontSizeToFitWidth = true
+        valueLabel.minimumScaleFactor = 0.72
+        valueLabel.numberOfLines = 1
+        cardView.addSubview(valueLabel)
+
+        NSLayoutConstraint.activate([
+            iconView.leadingAnchor.constraint(equalTo: cardView.leadingAnchor, constant: 14),
+            iconView.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 18),
+            iconView.heightAnchor.constraint(equalToConstant: 18),
+
+            valueLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
+            valueLabel.trailingAnchor.constraint(equalTo: cardView.trailingAnchor, constant: -12),
+            valueLabel.centerYAnchor.constraint(equalTo: cardView.centerYAnchor),
+        ])
+    }
+
+    private func makeSettingsToggleRow(
+        title: String,
+        subtitle: String,
+        toggleSwitch: UISwitch,
+        action: Selector
+    ) -> UIView {
+        let rowView = UIView()
+        rowView.translatesAutoresizingMaskIntoConstraints = false
+        rowView.backgroundColor = UIColor.white.withAlphaComponent(0.04)
+        rowView.layer.cornerRadius = 20
+        rowView.layer.borderWidth = 1
+        rowView.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
+
+        let labelsStackView = UIStackView()
+        labelsStackView.translatesAutoresizingMaskIntoConstraints = false
+        labelsStackView.axis = .vertical
+        labelsStackView.alignment = .fill
+        labelsStackView.spacing = 4
+
+        let titleLabel = UILabel()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
+        titleLabel.textColor = menuAccentColor
+        titleLabel.text = title
+
+        let subtitleLabel = UILabel()
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
+        subtitleLabel.textColor = UIColor.white.withAlphaComponent(0.78)
+        subtitleLabel.numberOfLines = 0
+        subtitleLabel.text = subtitle
+
+        labelsStackView.addArrangedSubview(titleLabel)
+        labelsStackView.addArrangedSubview(subtitleLabel)
+
+        toggleSwitch.translatesAutoresizingMaskIntoConstraints = false
+        toggleSwitch.onTintColor = UIColor.systemGreen
+        toggleSwitch.preferredStyle = .sliding
+        toggleSwitch.addTarget(self, action: action, for: .valueChanged)
+
+        rowView.addSubview(labelsStackView)
+        rowView.addSubview(toggleSwitch)
+
+        NSLayoutConstraint.activate([
+            labelsStackView.leadingAnchor.constraint(equalTo: rowView.leadingAnchor, constant: 18),
+            labelsStackView.topAnchor.constraint(equalTo: rowView.topAnchor, constant: 16),
+            labelsStackView.bottomAnchor.constraint(equalTo: rowView.bottomAnchor, constant: -16),
+            labelsStackView.trailingAnchor.constraint(equalTo: toggleSwitch.leadingAnchor, constant: -14),
+
+            toggleSwitch.trailingAnchor.constraint(equalTo: rowView.trailingAnchor, constant: -18),
+            toggleSwitch.centerYAnchor.constraint(equalTo: rowView.centerYAnchor),
+
+            rowView.heightAnchor.constraint(greaterThanOrEqualToConstant: 84),
+        ])
+
+        return rowView
+    }
+
     private func makeMenuAccentBar() -> UIView {
         let bar = UIView()
         bar.translatesAutoresizingMaskIntoConstraints = false
@@ -605,7 +1130,18 @@ final class GameViewController: UIViewController {
     private func showStartMenu(section: StartMenuSection = .home) {
         menuMode = .start
         startMenuSection = section
-        if section == .garage || section == .shop {
+        if section != .garage {
+            isGarageNitroPanelPresented = false
+        }
+        hideCoinGainPopup()
+        runStatusStackView.isHidden = true
+        speedometerCardView.isHidden = true
+        nitroButton.isHidden = true
+        if section == .garage {
+            garagePreviewVehicleIndex = ownedGarageVehicleList.contains(selectedGarageVehicleIndex)
+                ? selectedGarageVehicleIndex
+                : (ownedGarageVehicleList.first ?? 0)
+        } else if section == .shop {
             garagePreviewVehicleIndex = selectedGarageVehicleIndex
         }
         scoreLabel.isHidden = true
@@ -620,15 +1156,26 @@ final class GameViewController: UIViewController {
 
     private func updateStartMenuContent() {
         menuDetailLabel.attributedText = nil
+        menuTitleLabel.isHidden = false
         if startMenuSection == .home {
             menuEyebrowLabel.isHidden = false
             garagePreviewContainerView.isHidden = true
             menuSubtitleLabel.isHidden = true
             menuDetailContainerView.isHidden = true
+            homeStatusStackView.isHidden = false
+            settingsControlsStackView.isHidden = true
+            menuBalanceLabel.isHidden = true
             menuFooterLabel.isHidden = true
             garageControlsStackView.isHidden = true
             menuEyebrowLabel.text = "CLICK"
             menuTitleLabel.text = "START"
+            updateHomeStatusContent()
+            updateShortcutButtonStates()
+            return
+        }
+
+        if startMenuSection == .settings {
+            updateSettingsContent()
             updateShortcutButtonStates()
             return
         }
@@ -649,6 +1196,9 @@ final class GameViewController: UIViewController {
         garagePreviewContainerView.isHidden = true
         menuSubtitleLabel.isHidden = false
         menuDetailContainerView.isHidden = false
+        homeStatusStackView.isHidden = true
+        settingsControlsStackView.isHidden = true
+        menuBalanceLabel.isHidden = true
         menuFooterLabel.isHidden = false
         garageControlsStackView.isHidden = true
         menuEyebrowLabel.text = "CITY RUN / READY"
@@ -659,20 +1209,53 @@ final class GameViewController: UIViewController {
         updateShortcutButtonStates()
     }
 
+    private func updateHomeStatusContent() {
+        homeCurrencyValueLabel.text = formattedCoinAmount(coinBalance)
+        homeRecordValueLabel.text = formattedRecordValue(bestScore)
+    }
+
+    private func updateSettingsContent() {
+        menuEyebrowLabel.isHidden = false
+        garagePreviewContainerView.isHidden = true
+        menuSubtitleLabel.isHidden = false
+        menuDetailContainerView.isHidden = true
+        homeStatusStackView.isHidden = true
+        settingsControlsStackView.isHidden = false
+        menuBalanceLabel.isHidden = true
+        menuFooterLabel.isHidden = false
+        garageControlsStackView.isHidden = true
+
+        menuMusicSwitch.setOn(isMenuMusicEnabled, animated: false)
+        gameMusicSwitch.setOn(isGameMusicEnabled, animated: false)
+
+        menuEyebrowLabel.text = "SETTINGS"
+        menuTitleLabel.text = "AUDIO"
+        menuSubtitleLabel.text = "Control background music separately for menu and gameplay."
+        menuFooterLabel.text = audioSettingsStatusText()
+    }
+
     private func updateShopContent() {
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = false
         menuSubtitleLabel.isHidden = false
         menuDetailContainerView.isHidden = false
+        homeStatusStackView.isHidden = true
+        settingsControlsStackView.isHidden = true
+        menuBalanceLabel.isHidden = false
         menuFooterLabel.isHidden = false
         garageControlsStackView.isHidden = false
+        garageNitroUpgradeButton.isHidden = true
+        garageNitroDimView.isHidden = true
+        garageNitroPanelView.isHidden = true
 
         guard !garageVehicles.isEmpty else {
             menuEyebrowLabel.text = "SHOP"
             menuTitleLabel.text = "UNAVAILABLE"
             menuSubtitleLabel.text = "No vehicles are configured for the shop."
             menuDetailLabel.text = "Add garage vehicle data to populate the catalog."
-            menuFooterLabel.text = "Balance: \(coinBalance) coins"
+            menuBalanceLabel.attributedText = nil
+            menuBalanceLabel.text = "NO PRICE"
+            menuFooterLabel.text = nil
             garagePreviousButton.isEnabled = false
             garageSelectButton.isEnabled = false
             garageNextButton.isEnabled = false
@@ -687,10 +1270,14 @@ final class GameViewController: UIViewController {
         let canBuy = canPurchaseVehicle(at: clampedPreviewIndex)
 
         menuEyebrowLabel.text = "SHOP"
-        menuTitleLabel.text = vehicle.title
-        menuSubtitleLabel.text = vehicle.subtitle
-        menuDetailLabel.text = vehicle.detailText
-        menuFooterLabel.text = "Balance: \(coinBalance) coins • Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
+        menuTitleLabel.isHidden = true
+        menuTitleLabel.text = nil
+        menuSubtitleLabel.isHidden = true
+        menuSubtitleLabel.text = nil
+        menuDetailLabel.attributedText = nil
+        menuDetailLabel.text = vehicleStatsDetailText(for: clampedPreviewIndex)
+        menuBalanceLabel.attributedText = shopPriceText(for: vehicle.price)
+        menuFooterLabel.text = "Balance: \(formattedCoinAmount(coinBalance)) coins • Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
 
         garagePreviousButton.isEnabled = garageVehicles.count > 1
         garageNextButton.isEnabled = garageVehicles.count > 1
@@ -699,14 +1286,23 @@ final class GameViewController: UIViewController {
     }
 
     private func showGameOverMenu(score: Int) {
-        applyRunRewardIfNeeded(for: score)
+        hideCoinGainPopup()
+        updateBestScoreIfNeeded(with: score)
+        audioManager.playCrashAndTransitionToMenuMusic(menuMusicEnabled: isMenuMusicEnabled)
         menuMode = .gameOver(score: score)
         scoreLabel.isHidden = true
+        runStatusStackView.isHidden = true
+        speedometerCardView.isHidden = true
+        nitroButton.isHidden = true
         centerStartButton.isHidden = true
         closeSectionButton.isHidden = true
         garagePreviewContainerView.isHidden = true
+        homeStatusStackView.isHidden = true
+        settingsControlsStackView.isHidden = true
         garageControlsStackView.isHidden = true
+        menuBalanceLabel.isHidden = true
         actionButtonStackView.isHidden = false
+        menuTitleLabel.isHidden = false
         setShortcutButtonsHidden(true)
         menuEyebrowLabel.text = "GAME OVER"
         menuTitleLabel.text = "TRY AGAIN"
@@ -730,23 +1326,35 @@ final class GameViewController: UIViewController {
             return
         }
 
+        let savedCatalogVersion = UserDefaults.standard.integer(forKey: garageCatalogVersionDefaultsKey)
         let savedIndex = UserDefaults.standard.integer(forKey: garageSelectionDefaultsKey)
-        let clampedIndex = max(0, min(garageVehicles.count - 1, savedIndex))
-        ensureVehicleOwnership(for: clampedIndex)
-        selectedGarageVehicleIndex = clampedIndex
-        garagePreviewVehicleIndex = clampedIndex
-        gameScene.setSelectedGarageVehicle(index: clampedIndex)
+        let migratedIndex = migrateGarageIndexIfNeeded(savedIndex, savedCatalogVersion: savedCatalogVersion) ?? 0
+        UserDefaults.standard.set(currentGarageCatalogVersion, forKey: garageCatalogVersionDefaultsKey)
+        let resolvedIndex = max(0, min(garageVehicles.count - 1, migratedIndex))
+        ensureVehicleOwnership(for: resolvedIndex)
+        selectedGarageVehicleIndex = resolvedIndex
+        garagePreviewVehicleIndex = resolvedIndex
+        gameScene.setSelectedGarageVehicle(index: resolvedIndex)
+        audioManager.updateEngineProfile(engineSoundProfile(for: resolvedIndex))
     }
 
     private func restoreEconomyState() {
         coinBalance = max(0, UserDefaults.standard.integer(forKey: coinBalanceDefaultsKey))
+        let savedEconomyVersion = UserDefaults.standard.integer(forKey: economyVersionDefaultsKey)
+        if savedEconomyVersion < currentEconomyVersion, coinBalance > 0 {
+            coinBalance *= 100
+        }
 
+        let savedCatalogVersion = UserDefaults.standard.integer(forKey: garageCatalogVersionDefaultsKey)
         let savedOwnedIndices = (UserDefaults.standard.array(forKey: ownedGarageVehiclesDefaultsKey) as? [Int] ?? [])
+            .compactMap { migrateGarageIndexIfNeeded($0, savedCatalogVersion: savedCatalogVersion) }
             .filter { garageVehicles.indices.contains($0) }
         ownedGarageVehicleIndices = Set(savedOwnedIndices)
         ownedGarageVehicleIndices.insert(0)
         saveOwnedGarageVehicles()
         saveCoinBalance()
+        UserDefaults.standard.set(currentEconomyVersion, forKey: economyVersionDefaultsKey)
+        UserDefaults.standard.set(currentGarageCatalogVersion, forKey: garageCatalogVersionDefaultsKey)
     }
 
     private func saveCoinBalance() {
@@ -773,27 +1381,283 @@ final class GameViewController: UIViewController {
 
         coinBalance += amount
         saveCoinBalance()
+        homeCurrencyValueLabel.text = formattedCoinAmount(coinBalance)
     }
 
-    private func coinReward(for score: Int) -> Int {
-        guard score > 0 else {
+    private func isNitroPurchased(for index: Int) -> Bool {
+        nitroOwnedVehicleIndices.contains(index)
+    }
+
+    private func nitroUpgradeLevel(for index: Int) -> Int {
+        max(0, min(maxNitroUpgradeLevel, nitroUpgradeLevelsByVehicleIndex[index] ?? 0))
+    }
+
+    private func currentNitroDuration(for index: Int) -> Int {
+        guard isNitroPurchased(for: index) else {
             return 0
         }
 
-        return max(12, score / 8)
+        return 5 + nitroUpgradeLevel(for: index) * 5
     }
 
-    private func applyRunRewardIfNeeded(for score: Int) {
-        guard !hasAwardedCoinsForCurrentRun else {
+    private func nextNitroUpgradeCost(for index: Int) -> Int? {
+        guard isNitroPurchased(for: index) else {
+            return nil
+        }
+
+        let upgradeLevel = nitroUpgradeLevel(for: index)
+        guard upgradeLevel < nitroUpgradeCosts.count else {
+            return nil
+        }
+
+        return nitroUpgradeCosts[upgradeLevel]
+    }
+
+    private func resetNitroRunState() {
+        isNitroUsedThisRun = false
+        isNitroActive = false
+        nitroRemainingSeconds = 0
+        updateNitroButton()
+    }
+
+    private func updateNitroButton() {
+        guard var configuration = nitroButton.configuration else {
             return
         }
 
-        hasAwardedCoinsForCurrentRun = true
-        grantCoins(coinReward(for: score))
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 13, weight: .black)
+
+        let selectedVehicleHasNitro = isNitroPurchased(for: selectedGarageVehicleIndex)
+        let title: String
+        let backgroundColor: UIColor
+        let foregroundColor: UIColor
+        let isEnabled: Bool
+
+        if !selectedVehicleHasNitro {
+            title = "LOCKED"
+            backgroundColor = UIColor.white.withAlphaComponent(0.10)
+            foregroundColor = .white
+            isEnabled = false
+        } else if isNitroActive {
+            title = nitroRemainingSeconds > 0 ? "BOOST\n\(nitroRemainingSeconds)S" : "BOOST"
+            backgroundColor = UIColor(red: 1.0, green: 0.46, blue: 0.10, alpha: 1)
+            foregroundColor = .white
+            isEnabled = false
+        } else if isNitroUsedThisRun {
+            title = "USED"
+            backgroundColor = UIColor.white.withAlphaComponent(0.10)
+            foregroundColor = .white
+            isEnabled = false
+        } else {
+            title = "NITRO\n\(currentNitroDuration(for: selectedGarageVehicleIndex))S"
+            backgroundColor = UIColor(red: 1.0, green: 0.62, blue: 0.16, alpha: 1)
+            foregroundColor = UIColor(white: 0.08, alpha: 1)
+            isEnabled = true
+        }
+
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+        configuration.baseBackgroundColor = backgroundColor
+        configuration.baseForegroundColor = foregroundColor
+        nitroButton.configuration = configuration
+        nitroButton.isEnabled = isEnabled
+        nitroButton.alpha = isEnabled ? 1 : 0.82
+        nitroButton.layer.borderWidth = isEnabled ? 0 : 1
+        nitroButton.layer.borderColor = UIColor.white.withAlphaComponent(0.12).cgColor
     }
 
-    private func resetRunRewardState() {
-        hasAwardedCoinsForCurrentRun = false
+    private func updateGarageNitroManageButton(isPresented: Bool) {
+        guard var configuration = garageNitroUpgradeButton.configuration else {
+            return
+        }
+
+        configuration.baseBackgroundColor = isPresented ? UIColor.white.withAlphaComponent(0.14) : UIColor.white.withAlphaComponent(0.07)
+        configuration.baseForegroundColor = .white
+        garageNitroUpgradeButton.configuration = configuration
+        garageNitroUpgradeButton.layer.borderColor = UIColor.white.withAlphaComponent(isPresented ? 0.28 : 0.18).cgColor
+    }
+
+    private func updateGarageNitroPanel(for index: Int) {
+        guard garageVehicles.indices.contains(index) else {
+            garageNitroDimView.isHidden = true
+            garageNitroPanelView.isHidden = true
+            return
+        }
+
+        garageNitroDimView.isHidden = !isGarageNitroPanelPresented
+        garageNitroPanelView.isHidden = !isGarageNitroPanelPresented
+        guard isGarageNitroPanelPresented,
+              var configuration = garageNitroActionButton.configuration else {
+            return
+        }
+
+        var titleAttributes = AttributeContainer()
+        titleAttributes.font = UIFont.systemFont(ofSize: 14, weight: .bold)
+
+        let hasNitro = isNitroPurchased(for: index)
+        let nextUpgradeCost = nextNitroUpgradeCost(for: index)
+        let isMaxed = hasNitro && nextUpgradeCost == nil
+        let purchaseEnabled = !hasNitro && coinBalance >= nitroPurchaseCost
+        let canUpgrade = hasNitro && (nextUpgradeCost != nil) && coinBalance >= (nextUpgradeCost ?? 0)
+
+        let title: String
+        let imageName: String
+        let backgroundColor: UIColor
+        let foregroundColor: UIColor
+        let statusText: NSAttributedString
+
+        if !hasNitro {
+            title = purchaseEnabled ? "BUY NITRO" : "NITRO LOCKED"
+            imageName = purchaseEnabled ? "bolt.fill" : "lock.fill"
+            backgroundColor = purchaseEnabled ? .white : UIColor.white.withAlphaComponent(0.07)
+            foregroundColor = purchaseEnabled ? UIColor(white: 0.05, alpha: 1) : .white
+            let attributedText = NSMutableAttributedString(
+                string: "Install nitro on this car for ",
+                attributes: garageNitroStatusTextAttributes()
+            )
+            attributedText.append(garageNitroCoinAmountText(for: nitroPurchaseCost))
+            attributedText.append(NSAttributedString(string: ".\nBase duration: 5 seconds.", attributes: garageNitroStatusTextAttributes()))
+            statusText = attributedText
+        } else if isMaxed {
+            title = "NITRO MAX"
+            imageName = "bolt.badge.checkmark.fill"
+            backgroundColor = UIColor.systemGreen
+            foregroundColor = .white
+            statusText = NSAttributedString(
+                string: "Current duration: \(currentNitroDuration(for: index)) seconds.\nLevel \(nitroUpgradeLevel(for: index))/\(maxNitroUpgradeLevel).",
+                attributes: garageNitroStatusTextAttributes()
+            )
+        } else if canUpgrade {
+            title = "UPGRADE NITRO"
+            imageName = "bolt.fill"
+            backgroundColor = .white
+            foregroundColor = UIColor(white: 0.05, alpha: 1)
+            let attributedText = NSMutableAttributedString(
+                string: "Current duration: \(currentNitroDuration(for: index)) seconds.\nNext upgrade: ",
+                attributes: garageNitroStatusTextAttributes()
+            )
+            attributedText.append(garageNitroCoinAmountText(for: nextUpgradeCost ?? 0))
+            attributedText.append(NSAttributedString(string: ".", attributes: garageNitroStatusTextAttributes()))
+            statusText = attributedText
+        } else {
+            title = "NITRO LOCKED"
+            imageName = "lock.fill"
+            backgroundColor = UIColor.white.withAlphaComponent(0.07)
+            foregroundColor = .white
+            if hasNitro {
+                let attributedText = NSMutableAttributedString(
+                    string: "Current duration: \(currentNitroDuration(for: index)) seconds.\nNeed ",
+                    attributes: garageNitroStatusTextAttributes()
+                )
+                attributedText.append(garageNitroCoinAmountText(for: nextUpgradeCost ?? 0))
+                attributedText.append(NSAttributedString(string: " for the next upgrade.", attributes: garageNitroStatusTextAttributes()))
+                statusText = attributedText
+            } else {
+                let attributedText = NSMutableAttributedString(
+                    string: "Install nitro on this car for ",
+                    attributes: garageNitroStatusTextAttributes()
+                )
+                attributedText.append(garageNitroCoinAmountText(for: nitroPurchaseCost))
+                attributedText.append(NSAttributedString(string: ".\nBase duration: 5 seconds.", attributes: garageNitroStatusTextAttributes()))
+                statusText = attributedText
+            }
+        }
+
+        garageNitroPanelTitleLabel.text = "NITRO SERVICE"
+        garageNitroPanelStatusLabel.attributedText = statusText
+        configuration.attributedTitle = AttributedString(title, attributes: titleAttributes)
+        configuration.image = UIImage(systemName: imageName)
+        configuration.baseBackgroundColor = backgroundColor
+        configuration.baseForegroundColor = foregroundColor
+        garageNitroActionButton.configuration = configuration
+        garageNitroActionButton.isEnabled = true
+        garageNitroActionButton.isUserInteractionEnabled = purchaseEnabled || canUpgrade
+        garageNitroActionButton.alpha = 1
+        garageNitroActionButton.layer.borderWidth = (isMaxed || purchaseEnabled || canUpgrade) ? 0 : 1
+        garageNitroActionButton.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
+    }
+
+    private func garageNitroStatusTextAttributes() -> [NSAttributedString.Key: Any] {
+        [
+            .font: garageNitroPanelStatusLabel.font ?? UIFont.systemFont(ofSize: 14, weight: .semibold),
+            .foregroundColor: garageNitroPanelStatusLabel.textColor ?? UIColor.white.withAlphaComponent(0.82),
+        ]
+    }
+
+    private func garageNitroCoinAmountText(for amount: Int) -> NSAttributedString {
+        let font = garageNitroPanelStatusLabel.font ?? UIFont.systemFont(ofSize: 14, weight: .semibold)
+        let textColor = garageNitroPanelStatusLabel.textColor ?? UIColor.white.withAlphaComponent(0.82)
+
+        guard let iconImage = UIImage(systemName: "centsign.circle.fill") else {
+            return NSAttributedString(
+                string: formattedCoinAmount(amount),
+                attributes: garageNitroStatusTextAttributes()
+            )
+        }
+
+        let attachment = NSTextAttachment()
+        attachment.image = iconImage.withTintColor(UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1))
+        let iconSize = font.pointSize * 0.95
+        attachment.bounds = CGRect(x: 0, y: (font.capHeight - iconSize) / 2, width: iconSize, height: iconSize)
+
+        let attributedText = NSMutableAttributedString(attachment: attachment)
+        attributedText.append(NSAttributedString(string: " "))
+        attributedText.append(
+            NSAttributedString(
+                string: formattedCoinAmount(amount),
+                attributes: [
+                    .font: font,
+                    .foregroundColor: textColor,
+                ]
+            )
+        )
+        return attributedText
+    }
+
+    private func updateRunStatusContent() {
+        runCoinsValueLabel.text = formattedCoinAmount(currentRunCoins)
+        runDistanceValueLabel.text = formattedDistanceAmount(currentRunDistance)
+    }
+
+    private func updateSpeedometerContent() {
+        speedometerValueLabel.text = formattedSpeedAmount(currentRunSpeed)
+    }
+
+    private func vehicleStatsDetailText(for index: Int) -> String {
+        guard garageVehicles.indices.contains(index) else {
+            return ""
+        }
+
+        let vehicle = garageVehicles[index]
+        let stats = VehicleCatalog.stats(for: index)
+        let statLines = [
+            vehicleStatLine(title: "SPEED", value: stats.speed),
+            vehicleStatLine(title: "ACCEL", value: stats.acceleration),
+            vehicleStatLine(title: "HANDLING", value: stats.handling),
+            vehicleStatLine(title: "STABILITY", value: stats.stability)
+        ].joined(separator: "\n")
+
+        return """
+        \(vehicle.detailText)
+
+        STATS
+        \(statLines)
+        """
+    }
+
+    private func vehicleStatLine(title: String, value: Int) -> String {
+        let clampedValue = max(0, min(10, value))
+        let paddedTitle = title.padding(toLength: 10, withPad: " ", startingAt: 0)
+        let statBar = String(repeating: "#", count: clampedValue) + String(repeating: ".", count: 10 - clampedValue)
+        return "\(paddedTitle) [\(statBar)] \(clampedValue)/10"
+    }
+
+    private func resetRunStatusContent() {
+        currentRunCoins = 0
+        currentRunDistance = 0
+        currentRunSpeed = 0
+        updateRunStatusContent()
+        updateSpeedometerContent()
     }
 
     private func isVehicleOwned(at index: Int) -> Bool {
@@ -806,6 +1670,12 @@ final class GameViewController: UIViewController {
         }
 
         return !isVehicleOwned(at: index) && coinBalance >= garageVehicles[index].price
+    }
+
+    private var ownedGarageVehicleList: [Int] {
+        ownedGarageVehicleIndices
+            .filter { garageVehicles.indices.contains($0) }
+            .sorted()
     }
 
     @discardableResult
@@ -825,16 +1695,24 @@ final class GameViewController: UIViewController {
         menuEyebrowLabel.isHidden = false
         garagePreviewContainerView.isHidden = false
         menuSubtitleLabel.isHidden = false
-        menuDetailContainerView.isHidden = true
+        menuDetailContainerView.isHidden = false
+        homeStatusStackView.isHidden = true
+        settingsControlsStackView.isHidden = true
+        menuBalanceLabel.isHidden = true
         menuFooterLabel.isHidden = false
         garageControlsStackView.isHidden = false
+        garageNitroUpgradeButton.isHidden = false
+        let ownedVehicleIndices = ownedGarageVehicleList
 
-        guard !garageVehicles.isEmpty else {
+        guard !ownedVehicleIndices.isEmpty else {
             menuEyebrowLabel.text = "GARAGE"
             menuTitleLabel.text = "UNAVAILABLE"
-            menuSubtitleLabel.text = "No vehicles were found for the garage."
-            menuDetailLabel.text = "Add player vehicle assets to enable this section."
+            menuSubtitleLabel.text = "You have not bought any cars yet."
+            menuDetailLabel.text = "Buy a car in Shop to add it to your garage."
             menuFooterLabel.text = "Garage is currently empty."
+            garageNitroUpgradeButton.isHidden = true
+            garageNitroDimView.isHidden = true
+            garageNitroPanelView.isHidden = true
             garagePreviousButton.isEnabled = false
             garageSelectButton.isEnabled = false
             garageNextButton.isEnabled = false
@@ -842,25 +1720,36 @@ final class GameViewController: UIViewController {
             return
         }
 
-        let clampedPreviewIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
-        garagePreviewVehicleIndex = clampedPreviewIndex
-        let vehicle = garageVehicles[clampedPreviewIndex]
-        let isOwned = isVehicleOwned(at: clampedPreviewIndex)
-        let isSelected = isOwned && clampedPreviewIndex == selectedGarageVehicleIndex
+        let previewIndex = ownedVehicleIndices.contains(garagePreviewVehicleIndex)
+            ? garagePreviewVehicleIndex
+            : (ownedVehicleIndices.contains(selectedGarageVehicleIndex) ? selectedGarageVehicleIndex : ownedVehicleIndices[0])
+        garagePreviewVehicleIndex = previewIndex
+        let ownedPosition = ownedVehicleIndices.firstIndex(of: previewIndex) ?? 0
+        let isSelected = previewIndex == selectedGarageVehicleIndex
 
         menuEyebrowLabel.text = "GARAGE"
-        menuTitleLabel.text = vehicle.title
-        menuSubtitleLabel.text = isOwned
-            ? vehicle.subtitle
-            : "\(vehicle.subtitle)\nUnlock this car in Shop for \(vehicle.price) coins."
-        menuFooterLabel.text = isOwned
-            ? "Car \(clampedPreviewIndex + 1) of \(garageVehicles.count)"
-            : "Locked • \(vehicle.price) coins"
+        menuTitleLabel.isHidden = true
+        menuTitleLabel.text = nil
+        menuSubtitleLabel.isHidden = true
+        menuSubtitleLabel.text = nil
+        menuDetailLabel.attributedText = nil
+        menuDetailLabel.text = vehicleStatsDetailText(for: previewIndex)
+        let nitroPurchased = isNitroPurchased(for: previewIndex)
+        let nitroLevel = nitroUpgradeLevel(for: previewIndex)
+        if !nitroPurchased {
+            menuFooterLabel.text = "Car \(ownedPosition + 1) of \(ownedVehicleIndices.count) • Nitro locked"
+        } else if let nextCost = nextNitroUpgradeCost(for: previewIndex) {
+            menuFooterLabel.text = "Car \(ownedPosition + 1) of \(ownedVehicleIndices.count) • Nitro \(currentNitroDuration(for: previewIndex))s • Lv \(nitroLevel)/\(maxNitroUpgradeLevel) • Next \(formattedCoinAmount(nextCost))"
+        } else {
+            menuFooterLabel.text = "Car \(ownedPosition + 1) of \(ownedVehicleIndices.count) • Nitro \(currentNitroDuration(for: previewIndex))s • MAX"
+        }
 
-        garagePreviousButton.isEnabled = garageVehicles.count > 1
-        garageNextButton.isEnabled = garageVehicles.count > 1
+        garagePreviousButton.isEnabled = ownedVehicleIndices.count > 1
+        garageNextButton.isEnabled = ownedVehicleIndices.count > 1
         updateGaragePreview()
-        updateGarageSelectButton(isOwned: isOwned, isSelected: isSelected)
+        updateGarageSelectButton(isOwned: true, isSelected: isSelected)
+        updateGarageNitroManageButton(isPresented: isGarageNitroPanelPresented)
+        updateGarageNitroPanel(for: previewIndex)
     }
 
     private func updateGaragePreview() {
@@ -926,13 +1815,13 @@ final class GameViewController: UIViewController {
             foregroundColor = .white
             isEnabled = false
         } else if canBuy {
-            title = "BUY \(price)"
+            title = "BUY"
             imageName = "cart.fill.badge.plus"
             backgroundColor = .white
             foregroundColor = UIColor(white: 0.05, alpha: 1)
             isEnabled = true
         } else {
-            title = "NEED \(price)"
+            title = "LOCKED"
             imageName = "lock.fill"
             backgroundColor = UIColor.white.withAlphaComponent(0.07)
             foregroundColor = .white
@@ -944,7 +1833,7 @@ final class GameViewController: UIViewController {
         configuration.baseBackgroundColor = backgroundColor
         configuration.baseForegroundColor = foregroundColor
         garageSelectButton.configuration = configuration
-        garageSelectButton.isEnabled = isEnabled
+        garageSelectButton.isEnabled = isOwned || isEnabled
         garageSelectButton.alpha = isEnabled || isOwned ? 1 : 0.65
         garageSelectButton.layer.borderWidth = (isOwned || canBuy) ? 0 : 1
         garageSelectButton.layer.borderColor = (isOwned || canBuy) ? UIColor.clear.cgColor : UIColor.white.withAlphaComponent(0.18).cgColor
@@ -980,6 +1869,7 @@ final class GameViewController: UIViewController {
             menuDetailLabel.font = UIFont.monospacedSystemFont(ofSize: 14, weight: .bold)
             menuDetailContainerView.backgroundColor = UIColor.white.withAlphaComponent(0.04)
             menuDetailContainerView.layer.borderColor = UIColor.white.withAlphaComponent(0.10).cgColor
+            menuBalanceLabel.font = UIFont.systemFont(ofSize: 24, weight: .black)
             menuFooterLabel.font = UIFont.systemFont(ofSize: 14, weight: .medium)
         case .gameOver:
             accentColor = gameOverAccentColor
@@ -998,6 +1888,7 @@ final class GameViewController: UIViewController {
             menuSubtitleLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
             menuDetailContainerView.backgroundColor = UIColor.clear
             menuDetailContainerView.layer.borderColor = UIColor.clear.cgColor
+            menuBalanceLabel.font = UIFont.systemFont(ofSize: 18, weight: .bold)
             menuFooterLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
         }
 
@@ -1026,6 +1917,7 @@ final class GameViewController: UIViewController {
         menuStateIconImageView.tintColor = accentColor
         menuEyebrowLabel.textColor = accentColor
         menuDetailLabel.textColor = accentColor
+        menuBalanceLabel.textColor = .white
         closeSectionButton.isHidden = !showsCloseSectionButton
         [garagePreviousButton, garageNextButton].forEach { button in
             button.layer.borderColor = UIColor.white.withAlphaComponent(0.18).cgColor
@@ -1073,9 +1965,81 @@ final class GameViewController: UIViewController {
         button.layer.shadowColor = accentColor.withAlphaComponent(filled ? 0.46 : 0.26).cgColor
     }
 
+    private func formattedCoinAmount(_ amount: Int) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = " "
+        return formatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
+    }
+
+    private func formattedRecordValue(_ value: Int) -> String {
+        formattedCoinAmount(value)
+    }
+
+    private func formattedDistanceAmount(_ amount: Int) -> String {
+        "\(formattedCoinAmount(amount)) M"
+    }
+
+    private func formattedSpeedAmount(_ amount: Int) -> String {
+        "\(formattedCoinAmount(amount)) KM/H"
+    }
+
+    private func priceText(for price: Int) -> String {
+        price == 0 ? "FREE" : "\(formattedCoinAmount(price)) COINS"
+    }
+
+    private func shopPriceText(for price: Int) -> NSAttributedString {
+        let priceFont = menuBalanceLabel.font ?? UIFont.systemFont(ofSize: 24, weight: .black)
+        let textColor = menuBalanceLabel.textColor ?? .white
+
+        guard price > 0, let iconImage = UIImage(systemName: "centsign.circle.fill") else {
+            return NSAttributedString(
+                string: priceText(for: price),
+                attributes: [
+                    .font: priceFont,
+                    .foregroundColor: textColor,
+                ]
+            )
+        }
+
+        let attachment = NSTextAttachment()
+        attachment.image = iconImage.withTintColor(UIColor(red: 1.0, green: 0.84, blue: 0.28, alpha: 1))
+        let iconSize = priceFont.pointSize * 0.95
+        attachment.bounds = CGRect(x: 0, y: (priceFont.capHeight - iconSize) / 2, width: iconSize, height: iconSize)
+
+        let attributedText = NSMutableAttributedString(attachment: attachment)
+        attributedText.append(NSAttributedString(string: " "))
+        attributedText.append(
+            NSAttributedString(
+                string: formattedCoinAmount(price),
+                attributes: [
+                    .font: priceFont,
+                    .foregroundColor: textColor,
+                ]
+            )
+        )
+        return attributedText
+    }
+
     private func bindSceneCallbacks() {
-        gameScene.onScoreChange = { [weak self] score in
-            self?.scoreLabel.text = "Score \(score)"
+        gameScene.onDistanceChange = { [weak self] distance in
+            self?.currentRunDistance = distance
+            self?.updateRunStatusContent()
+        }
+
+        gameScene.onSpeedChange = { [weak self] speed in
+            self?.currentRunSpeed = speed
+            self?.updateSpeedometerContent()
+        }
+
+        gameScene.onNitroStateChange = { [weak self] isActive, remainingSeconds in
+            self?.isNitroActive = isActive
+            self?.nitroRemainingSeconds = remainingSeconds
+            self?.updateNitroButton()
+        }
+
+        gameScene.onVehicleOvertake = { [weak self] in
+            self?.handleVehicleOvertake()
         }
 
         gameScene.onGameOver = { [weak self] score in
@@ -1087,14 +2051,17 @@ final class GameViewController: UIViewController {
                 return
             }
 
-            self.scoreLabel.text = "Score 0"
-            self.resetRunRewardState()
+            self.resetRunStatusContent()
+            self.resetNitroRunState()
+            self.hideCoinGainPopup()
 
             switch self.menuMode {
             case .start:
                 self.showStartMenu(section: self.startMenuSection)
             case .gameOver:
-                self.scoreLabel.isHidden = false
+                self.runStatusStackView.isHidden = false
+                self.speedometerCardView.isHidden = false
+                self.nitroButton.isHidden = false
                 self.menuOverlayView.isHidden = true
             }
         }
@@ -1136,9 +2103,16 @@ final class GameViewController: UIViewController {
             return
         }
 
-        resetRunRewardState()
+        hideCoinGainPopup()
+        resetNitroRunState()
+        audioManager.enterRace(
+            engineProfile: currentEngineSoundProfile,
+            gameMusicEnabled: isGameMusicEnabled
+        )
         menuOverlayView.isHidden = true
-        scoreLabel.isHidden = false
+        runStatusStackView.isHidden = false
+        speedometerCardView.isHidden = false
+        nitroButton.isHidden = false
         startMenuSection = .home
         gameScene.startGame()
     }
@@ -1149,16 +2123,91 @@ final class GameViewController: UIViewController {
             return
         }
 
+        resetNitroRunState()
+        audioManager.enterRace(
+            engineProfile: currentEngineSoundProfile,
+            gameMusicEnabled: isGameMusicEnabled
+        )
         menuOverlayView.isHidden = true
-        scoreLabel.isHidden = false
+        runStatusStackView.isHidden = false
+        speedometerCardView.isHidden = false
+        nitroButton.isHidden = false
         gameScene.restart()
     }
 
     @objc
     private func handleReturnToMenuTap() {
         startMenuSection = .home
+        hideCoinGainPopup()
+        resetNitroRunState()
+        audioManager.enterMenu(menuMusicEnabled: isMenuMusicEnabled)
         showStartMenu(section: .home)
         gameScene.returnToMenu()
+    }
+
+    private func handleVehicleOvertake() {
+        currentRunCoins += 1
+        updateRunStatusContent()
+        grantCoins(1)
+        showCoinGainPopup()
+    }
+
+    @objc
+    private func handleNitroButtonTap() {
+        guard isNitroPurchased(for: selectedGarageVehicleIndex),
+              !isNitroUsedThisRun else {
+            return
+        }
+
+        let nitroDuration = TimeInterval(currentNitroDuration(for: selectedGarageVehicleIndex))
+        guard gameScene.activateNitro(duration: nitroDuration) else {
+            return
+        }
+
+        isNitroUsedThisRun = true
+        isNitroActive = true
+        nitroRemainingSeconds = Int(nitroDuration)
+        updateNitroButton()
+    }
+
+    private func showCoinGainPopup() {
+        coinGainLabel.layer.removeAllAnimations()
+        coinGainLabel.alpha = 0
+        coinGainLabel.transform = CGAffineTransform(translationX: 0, y: 12)
+
+        UIView.animate(
+            withDuration: 0.14,
+            delay: 0,
+            options: [.beginFromCurrentState, .curveEaseOut]
+        ) {
+            self.coinGainLabel.alpha = 1
+            self.coinGainLabel.transform = .identity
+        } completion: { finished in
+            guard finished else {
+                return
+            }
+
+            UIView.animate(
+                withDuration: 0.32,
+                delay: 0.26,
+                options: [.beginFromCurrentState, .curveEaseIn]
+            ) {
+                self.coinGainLabel.alpha = 0
+                self.coinGainLabel.transform = CGAffineTransform(translationX: 0, y: -16)
+            } completion: { finished in
+                guard finished else {
+                    return
+                }
+
+                self.coinGainLabel.transform = .identity
+            }
+        }
+    }
+
+    private func hideCoinGainPopup() {
+        coinGainLabel.layer.removeAllAnimations()
+        coinGainLabel.alpha = 0
+        coinGainLabel.transform = .identity
     }
 
     @objc
@@ -1181,6 +2230,32 @@ final class GameViewController: UIViewController {
     }
 
     @objc
+    private func handleMenuMusicSwitchChanged() {
+        isMenuMusicEnabled = menuMusicSwitch.isOn
+        saveAudioSettings()
+        audioManager.updateMenuMusicEnabled(
+            isMenuMusicEnabled,
+            isCurrentlyInMenu: isInMenuAudioContext
+        )
+        if startMenuSection == .settings {
+            updateSettingsContent()
+        }
+    }
+
+    @objc
+    private func handleGameMusicSwitchChanged() {
+        isGameMusicEnabled = gameMusicSwitch.isOn
+        saveAudioSettings()
+        audioManager.updateGameMusicEnabled(
+            isGameMusicEnabled,
+            isCurrentlyInRace: isInRaceAudioContext
+        )
+        if startMenuSection == .settings {
+            updateSettingsContent()
+        }
+    }
+
+    @objc
     private func handleRecordsButtonTap() {
         showStartMenu(section: startMenuSection == .records ? .home : .records)
     }
@@ -1191,12 +2266,84 @@ final class GameViewController: UIViewController {
     }
 
     @objc
-    private func handleGaragePreviousButtonTap() {
-        guard !garageVehicles.isEmpty else {
+    private func handleGarageNitroUpgradeButtonTap() {
+        guard startMenuSection == .garage else {
             return
         }
 
-        garagePreviewVehicleIndex = (garagePreviewVehicleIndex - 1 + garageVehicles.count) % garageVehicles.count
+        isGarageNitroPanelPresented.toggle()
+        updateGarageNitroManageButton(isPresented: isGarageNitroPanelPresented)
+        updateGarageNitroPanel(for: garagePreviewVehicleIndex)
+    }
+
+    @objc
+    private func handleGarageNitroDimTap() {
+        guard startMenuSection == .garage, isGarageNitroPanelPresented else {
+            return
+        }
+
+        isGarageNitroPanelPresented = false
+        updateGarageNitroManageButton(isPresented: false)
+        updateGarageNitroPanel(for: garagePreviewVehicleIndex)
+    }
+
+    @objc
+    private func handleGarageNitroActionButtonTap() {
+        let vehicleIndex = garagePreviewVehicleIndex
+        guard startMenuSection == .garage,
+              garageVehicles.indices.contains(vehicleIndex),
+              isVehicleOwned(at: vehicleIndex) else {
+            return
+        }
+
+        if !isNitroPurchased(for: vehicleIndex) {
+            guard coinBalance >= nitroPurchaseCost else {
+                return
+            }
+
+            coinBalance -= nitroPurchaseCost
+            nitroOwnedVehicleIndices.insert(vehicleIndex)
+            nitroUpgradeLevelsByVehicleIndex[vehicleIndex] = 0
+        } else {
+            guard let nextCost = nextNitroUpgradeCost(for: vehicleIndex),
+                  coinBalance >= nextCost else {
+                return
+            }
+
+            coinBalance -= nextCost
+            nitroUpgradeLevelsByVehicleIndex[vehicleIndex] = min(
+                maxNitroUpgradeLevel,
+                nitroUpgradeLevel(for: vehicleIndex) + 1
+            )
+        }
+
+        saveCoinBalance()
+        saveNitroState()
+        updateHomeStatusContent()
+        updateNitroButton()
+        updateGarageContent()
+    }
+
+    @objc
+    private func handleGaragePreviousButtonTap() {
+        if startMenuSection == .garage {
+            let ownedVehicleIndices = ownedGarageVehicleList
+            guard !ownedVehicleIndices.isEmpty else {
+                return
+            }
+
+            let currentPosition = ownedVehicleIndices.firstIndex(of: garagePreviewVehicleIndex)
+                ?? ownedVehicleIndices.firstIndex(of: selectedGarageVehicleIndex)
+                ?? 0
+            let previousPosition = (currentPosition - 1 + ownedVehicleIndices.count) % ownedVehicleIndices.count
+            garagePreviewVehicleIndex = ownedVehicleIndices[previousPosition]
+        } else {
+            guard !garageVehicles.isEmpty else {
+                return
+            }
+
+            garagePreviewVehicleIndex = (garagePreviewVehicleIndex - 1 + garageVehicles.count) % garageVehicles.count
+        }
         updateStartMenuContent()
     }
 
@@ -1222,16 +2369,31 @@ final class GameViewController: UIViewController {
         selectedGarageVehicleIndex = max(0, min(garageVehicles.count - 1, garagePreviewVehicleIndex))
         UserDefaults.standard.set(selectedGarageVehicleIndex, forKey: garageSelectionDefaultsKey)
         gameScene.setSelectedGarageVehicle(index: selectedGarageVehicleIndex)
+        audioManager.updateEngineProfile(currentEngineSoundProfile)
+        updateNitroButton()
         updateStartMenuContent()
     }
 
     @objc
     private func handleGarageNextButtonTap() {
-        guard !garageVehicles.isEmpty else {
-            return
-        }
+        if startMenuSection == .garage {
+            let ownedVehicleIndices = ownedGarageVehicleList
+            guard !ownedVehicleIndices.isEmpty else {
+                return
+            }
 
-        garagePreviewVehicleIndex = (garagePreviewVehicleIndex + 1) % garageVehicles.count
+            let currentPosition = ownedVehicleIndices.firstIndex(of: garagePreviewVehicleIndex)
+                ?? ownedVehicleIndices.firstIndex(of: selectedGarageVehicleIndex)
+                ?? 0
+            let nextPosition = (currentPosition + 1) % ownedVehicleIndices.count
+            garagePreviewVehicleIndex = ownedVehicleIndices[nextPosition]
+        } else {
+            guard !garageVehicles.isEmpty else {
+                return
+            }
+
+            garagePreviewVehicleIndex = (garagePreviewVehicleIndex + 1) % garageVehicles.count
+        }
         updateStartMenuContent()
     }
 
