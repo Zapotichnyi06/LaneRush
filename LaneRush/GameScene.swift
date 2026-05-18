@@ -358,6 +358,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     private var currentDriveEnvironment: DriveEnvironment = .nightHighway
     private var currentTrackFloorY: Float = -0.02
     private var currentTrackLaneY: Float = 0.05
+    private var currentTrackSurfaceY: Float = 0.10
     private var currentTrackMarkerY: Float = 0.12
     private var currentTrackMarkerZOffset: Float = 0
     private var nextAutobahnGantryDistance = 400
@@ -405,6 +406,10 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
     private var playerGroundY: Float {
         usesVehiclePlayer ? 0 : playerBaseY
+    }
+
+    private var vehicleRoadRestY: Float {
+        currentTrackSurfaceY + 0.01
     }
 
     private var laneDividerPositions: [Float] {
@@ -801,6 +806,10 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
 
         buildLights()
         buildTrack()
+        if usesVehiclePlayer {
+            playerBodyRestY = vehicleRoadRestY
+            playerBodyNode.position.y = playerBodyRestY
+        }
         buildSideProps()
     }
 
@@ -1236,6 +1245,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
     ) {
         currentTrackFloorY = floorY
         currentTrackLaneY = laneY
+        currentTrackSurfaceY = laneY + laneGeometry.boundingBox.max.y
         currentTrackMarkerY = markerY
         currentTrackMarkerZOffset = markerZOffset
 
@@ -1549,6 +1559,8 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         if configureVehiclePlayer() {
+            playerBodyRestY = vehicleRoadRestY
+            playerBodyNode.position.y = playerBodyRestY
         } else {
             let fallbackCarNode = makePrimitiveCarNode(color: UIColor(red: 0.58, green: 0.08, blue: 0.08, alpha: 1))
             fallbackCarNode.position = SCNVector3Zero
@@ -1788,7 +1800,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
             let trafficNode = vehicleTemplate.node.clone()
             styleVehicleNode(trafficNode, isPlayer: false)
             trafficNode.scale = trafficCarScale
-            trafficNode.position = SCNVector3(0, 0.28, 0)
+            trafficNode.position = SCNVector3(0, vehicleRoadRestY, 0)
             trafficNode.eulerAngles = SCNVector3(0, Float.pi, 0)
             return (
                 trafficNode,
@@ -1798,7 +1810,7 @@ final class GameScene: SCNScene, SCNSceneRendererDelegate {
         }
 
         let fallbackNode = makePrimitiveCarNode(color: UIColor(red: 0.18, green: 0.22, blue: 0.28, alpha: 1))
-        fallbackNode.position = SCNVector3(0, 0.28, 0)
+        fallbackNode.position = SCNVector3(0, vehicleRoadRestY, 0)
         return (fallbackNode, 0, 1.95)
     }
 

@@ -88,6 +88,8 @@ final class GameViewController: UIViewController {
     private let nitroProgressFillView = UIView()
     private let coinGainLabel = UILabel()
     private let menuOverlayView = UIView()
+    private let recordsLoadingOverlayView = UIView()
+    private let recordsLoadingIndicator = UIActivityIndicatorView(style: .large)
     private let menuCardView = UIView()
     private let centerStartButton = UIButton(type: .system)
     private let closeSectionButton = UIButton(type: .system)
@@ -98,6 +100,7 @@ final class GameViewController: UIViewController {
     private let menuTitleLabel = UILabel()
     private let garagePreviewContainerView = UIView()
     private let garagePreviewSceneView = SCNView()
+    private let garagePreviewLoadingIndicator = UIActivityIndicatorView(style: .large)
     private let menuSubtitleLabel = UILabel()
     private let menuDetailContainerView = UIView()
     private let menuDetailLabel = UILabel()
@@ -168,7 +171,10 @@ final class GameViewController: UIViewController {
     private var garagePreviewVehicleIndex = 0
     private var shopPreviewDriveEnvironment: GameScene.DriveEnvironment = .nightHighway
     private var scenePreviewScenes: [GameScene.DriveEnvironment: SCNScene] = [:]
+    private var garagePreviewLoadWorkItem: DispatchWorkItem?
+    private var garagePreviewLoadGeneration = 0
     private var currentShopSection: ShopSection = .root
+    private var isOpeningRecords = false
     private var pendingGameCenterAuthenticationCompletion: ((Bool) -> Void)?
     private let gameCenterLeaderboardID = "zapotichnyi.lanerush.bestscore"
     private let coinBalanceDefaultsKey = "economy.coinBalance"
@@ -472,7 +478,7 @@ final class GameViewController: UIViewController {
     }
 
     private func configureOverlay() {
-        [scoreLabel, runStatusStackView, speedometerCardView, nitroButton, coinGainLabel, menuOverlayView].forEach {
+        [scoreLabel, runStatusStackView, speedometerCardView, nitroButton, coinGainLabel, menuOverlayView, recordsLoadingOverlayView].forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
@@ -563,6 +569,15 @@ final class GameViewController: UIViewController {
         coinGainLabel.layer.shadowOffset = CGSize(width: 0, height: 3)
 
         menuOverlayView.backgroundColor = UIColor(white: 0.01, alpha: 0.80)
+
+        recordsLoadingOverlayView.backgroundColor = UIColor(white: 0, alpha: 0.62)
+        recordsLoadingOverlayView.isHidden = true
+        recordsLoadingOverlayView.isUserInteractionEnabled = true
+
+        recordsLoadingIndicator.translatesAutoresizingMaskIntoConstraints = false
+        recordsLoadingIndicator.color = .white
+        recordsLoadingIndicator.hidesWhenStopped = true
+        recordsLoadingOverlayView.addSubview(recordsLoadingIndicator)
 
         menuCardView.translatesAutoresizingMaskIntoConstraints = false
         menuCardView.backgroundColor = menuCardColor
@@ -666,6 +681,11 @@ final class GameViewController: UIViewController {
         garagePreviewSceneView.antialiasingMode = .multisampling4X
         garagePreviewSceneView.allowsCameraControl = false
         garagePreviewContainerView.addSubview(garagePreviewSceneView)
+
+        garagePreviewLoadingIndicator.translatesAutoresizingMaskIntoConstraints = false
+        garagePreviewLoadingIndicator.color = .white
+        garagePreviewLoadingIndicator.hidesWhenStopped = true
+        garagePreviewContainerView.addSubview(garagePreviewLoadingIndicator)
 
         menuSubtitleLabel.font = UIFont.systemFont(ofSize: 19, weight: .semibold)
         menuSubtitleLabel.textColor = UIColor.white.withAlphaComponent(0.86)
@@ -937,6 +957,13 @@ final class GameViewController: UIViewController {
             menuOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
             menuOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
+            recordsLoadingOverlayView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            recordsLoadingOverlayView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            recordsLoadingOverlayView.topAnchor.constraint(equalTo: view.topAnchor),
+            recordsLoadingOverlayView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            recordsLoadingIndicator.centerXAnchor.constraint(equalTo: recordsLoadingOverlayView.centerXAnchor),
+            recordsLoadingIndicator.centerYAnchor.constraint(equalTo: recordsLoadingOverlayView.centerYAnchor),
+
             topGlow.topAnchor.constraint(equalTo: menuOverlayView.topAnchor),
             topGlow.leadingAnchor.constraint(equalTo: menuOverlayView.leadingAnchor),
             topGlow.trailingAnchor.constraint(equalTo: menuOverlayView.trailingAnchor),
@@ -1010,6 +1037,8 @@ final class GameViewController: UIViewController {
             garagePreviewSceneView.trailingAnchor.constraint(equalTo: garagePreviewContainerView.trailingAnchor),
             garagePreviewSceneView.topAnchor.constraint(equalTo: garagePreviewContainerView.topAnchor),
             garagePreviewSceneView.bottomAnchor.constraint(equalTo: garagePreviewContainerView.bottomAnchor),
+            garagePreviewLoadingIndicator.centerXAnchor.constraint(equalTo: garagePreviewContainerView.centerXAnchor),
+            garagePreviewLoadingIndicator.centerYAnchor.constraint(equalTo: garagePreviewContainerView.centerYAnchor),
             garagePreviewContainerView.heightAnchor.constraint(equalToConstant: 220),
 
             menuDetailLabel.leadingAnchor.constraint(equalTo: menuDetailContainerView.leadingAnchor, constant: 18),
@@ -1402,6 +1431,7 @@ final class GameViewController: UIViewController {
     }
 
     private func updateStartMenuContent() {
+        cancelPendingPreviewUpdate()
         menuDetailLabel.attributedText = nil
         menuTitleLabel.isHidden = false
         if startMenuSection == .home {
@@ -1591,7 +1621,7 @@ final class GameViewController: UIViewController {
 
         garagePreviousButton.isEnabled = garageVehicles.count > 1
         garageNextButton.isEnabled = garageVehicles.count > 1
-        updateGaragePreview()
+        updateShopGaragePreview(for: clampedPreviewIndex)
         updateShopActionButton(isOwned: isOwned, canBuy: canBuy, price: vehicle.price)
     }
 
@@ -2314,22 +2344,101 @@ final class GameViewController: UIViewController {
             return
         }
 
+        garagePreviewLoadingIndicator.stopAnimating()
         garagePreviewSceneView.scene = gameScene.makeGaragePreviewScene(index: garagePreviewVehicleIndex)
         garagePreviewSceneView.pointOfView = garagePreviewSceneView.scene?.rootNode.childNodes.first(where: { $0.camera != nil })
     }
 
-    private func updateScenePreview(for environment: GameScene.DriveEnvironment) {
-        let previewScene: SCNScene
-        if let cachedScene = scenePreviewScenes[environment] {
-            previewScene = cachedScene
-        } else {
-            let newPreviewScene = gameScene.makeDriveEnvironmentPreviewScene(environment: environment)
-            scenePreviewScenes[environment] = newPreviewScene
-            previewScene = newPreviewScene
+    private func updateShopGaragePreview(for index: Int) {
+        guard garageVehicles.indices.contains(index) else {
+            garagePreviewSceneView.scene = nil
+            garagePreviewSceneView.pointOfView = nil
+            return
         }
 
-        garagePreviewSceneView.scene = previewScene
-        garagePreviewSceneView.pointOfView = previewScene.rootNode.childNodes.first(where: { $0.camera != nil })
+        showPreviewLoading()
+        garagePreviewLoadGeneration += 1
+        let loadGeneration = garagePreviewLoadGeneration
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.garagePreviewLoadGeneration == loadGeneration,
+                  self.startMenuSection == .shop,
+                  self.currentShopSection == .cars,
+                  self.garagePreviewVehicleIndex == index else {
+                return
+            }
+
+            let previewScene = self.gameScene.makeGaragePreviewScene(index: index)
+            guard self.garagePreviewLoadGeneration == loadGeneration,
+                  self.startMenuSection == .shop,
+                  self.currentShopSection == .cars,
+                  self.garagePreviewVehicleIndex == index else {
+                return
+            }
+
+            self.garagePreviewSceneView.scene = previewScene
+            self.garagePreviewSceneView.pointOfView = previewScene.rootNode.childNodes.first(where: { $0.camera != nil })
+            self.garagePreviewLoadingIndicator.stopAnimating()
+            self.garagePreviewLoadWorkItem = nil
+        }
+
+        garagePreviewLoadWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: workItem)
+    }
+
+    private func updateScenePreview(for environment: GameScene.DriveEnvironment) {
+        if let cachedScene = scenePreviewScenes[environment] {
+            garagePreviewLoadingIndicator.stopAnimating()
+            garagePreviewSceneView.scene = cachedScene
+            garagePreviewSceneView.pointOfView = cachedScene.rootNode.childNodes.first(where: { $0.camera != nil })
+            return
+        }
+
+        showPreviewLoading()
+        garagePreviewLoadGeneration += 1
+        let loadGeneration = garagePreviewLoadGeneration
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.garagePreviewLoadGeneration == loadGeneration,
+                  self.startMenuSection == .shop,
+                  self.currentShopSection == .scenes,
+                  self.shopPreviewDriveEnvironment == environment else {
+                return
+            }
+
+            let previewScene = self.gameScene.makeDriveEnvironmentPreviewScene(environment: environment)
+            guard self.garagePreviewLoadGeneration == loadGeneration,
+                  self.startMenuSection == .shop,
+                  self.currentShopSection == .scenes,
+                  self.shopPreviewDriveEnvironment == environment else {
+                return
+            }
+
+            self.scenePreviewScenes[environment] = previewScene
+            self.garagePreviewSceneView.scene = previewScene
+            self.garagePreviewSceneView.pointOfView = previewScene.rootNode.childNodes.first(where: { $0.camera != nil })
+            self.garagePreviewLoadingIndicator.stopAnimating()
+            self.garagePreviewLoadWorkItem = nil
+        }
+
+        garagePreviewLoadWorkItem = workItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12, execute: workItem)
+    }
+
+    private func showPreviewLoading() {
+        garagePreviewLoadWorkItem?.cancel()
+        garagePreviewLoadWorkItem = nil
+        garagePreviewSceneView.scene = nil
+        garagePreviewSceneView.pointOfView = nil
+        garagePreviewLoadingIndicator.startAnimating()
+        garagePreviewContainerView.bringSubviewToFront(garagePreviewLoadingIndicator)
+    }
+
+    private func cancelPendingPreviewUpdate() {
+        garagePreviewLoadWorkItem?.cancel()
+        garagePreviewLoadWorkItem = nil
+        garagePreviewLoadGeneration += 1
+        garagePreviewLoadingIndicator.stopAnimating()
     }
 
     private func updateShortcutButtonStates() {
@@ -2935,13 +3044,36 @@ final class GameViewController: UIViewController {
 
     @objc
     private func handleRecordsButtonTap() {
+        guard !isOpeningRecords else {
+            return
+        }
+
+        showRecordsLoadingOverlay()
         authenticateGameCenterPlayerIfNeeded { [weak self] isAuthenticated in
-            guard isAuthenticated else {
+            guard let self else {
                 return
             }
 
-            self?.presentGameCenterLeaderboards()
+            guard isAuthenticated else {
+                self.hideRecordsLoadingOverlay()
+                return
+            }
+
+            self.presentGameCenterLeaderboards()
         }
+    }
+
+    private func showRecordsLoadingOverlay() {
+        isOpeningRecords = true
+        recordsLoadingOverlayView.isHidden = false
+        recordsLoadingIndicator.startAnimating()
+        view.bringSubviewToFront(recordsLoadingOverlayView)
+    }
+
+    private func hideRecordsLoadingOverlay() {
+        isOpeningRecords = false
+        recordsLoadingIndicator.stopAnimating()
+        recordsLoadingOverlayView.isHidden = true
     }
 
     @objc
@@ -3006,12 +3138,26 @@ final class GameViewController: UIViewController {
 
     private func presentGameCenterLeaderboards() {
         submitBestScoreToGameCenterIfPossible()
+
+        GKAccessPoint.shared.parentWindow = view.window
         GKAccessPoint.shared.trigger(
             leaderboardID: gameCenterLeaderboardID,
             playerScope: .global,
             timeScope: .allTime,
-            handler: {}
+            handler: { [weak self] in
+                DispatchQueue.main.async {
+                    self?.hideRecordsLoadingOverlay()
+                }
+            }
         )
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            guard self?.isOpeningRecords == true else {
+                return
+            }
+
+            self?.hideRecordsLoadingOverlay()
+        }
     }
 
     private func submitBestScoreToGameCenterIfPossible() {

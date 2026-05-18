@@ -1,67 +1,53 @@
 # Lane Rush
 
-`Lane Rush` — это простой мобильный `endless runner` для `iPhone`, который делаем в `Xcode` на `Swift + SceneKit` в стилистике заброшенного метро.
+Lane Rush is my iOS arcade racing prototype built with Swift, UIKit and SceneKit.
 
-## Что это за игра
+The idea is simple: the player drives through fast road environments, changes lanes, avoids traffic, collects coins and tries to beat the best score. I wanted the project to feel like a compact mobile game prototype with a working loop, garage, shop, sound and different driving scenes.
 
-Игрок бежит вперёд по `3 полосам` внутри тёмного тоннеля, визуально уходит в глубину сцены, уворачивается от препятствий, меняет дорожки свайпами и прыгает через преграды. Цель — пробежать как можно дальше и набрать как можно больше очков.
+## Features
 
-## Первый MVP
+- 3D driving scene built with SceneKit
+- lane-based controls
+- traffic obstacles and collision handling
+- score, distance, speed and coins during a run
+- restart flow after game over
+- garage with multiple vehicles
+- vehicle purchases and selected car persistence
+- scene shop with different environments
+- nitro purchase and upgrades
+- menu and gameplay music settings
+- local best score saving
+- Game Center leaderboard support
 
-В первой версии нужен только базовый игровой цикл:
+## Environments
 
-- система из `3 полос`
-- постоянное движение вперёд
-- свайп влево/вправо — смена полосы
-- свайп вверх — прыжок
-- спавн препятствий перед игроком
-- столкновение = `game over`
-- счёт во время забега
-- рестарт после проигрыша
+The game currently includes several driving locations:
 
-## Что пока не делаем
+- Autobahn
+- Metro Line
+- Industrial Zone
+- Neon Tunnel
 
-Чтобы `MVP` не расползся, пока не добавляем:
+Each scene has its own mood, lighting and road-side details.
 
-- сложные персонажные `3D`-модели и тяжёлую сцену уровня
-- магазин, скины, валюту
-- миссии, прокачку, бонусы
-- сложные анимации и тяжёлые визуальные эффекты
-- большие меню и дополнительные режимы
+## Tech Stack
 
-## Визуальный стиль
+- Swift
+- UIKit
+- SceneKit
+- GameKit
+- Xcode
 
-Прототип должен быть простым и быстрым в реализации:
+## How to Run
 
-- заброшенное метро
-- тёмные материалы, туман и аварийный свет
-- минималистичные, но читаемые препятствия
-- без тяжёлой реалистичной графики и лишнего визуального усложнения
+1. Open `LaneRush.xcodeproj` in Xcode.
+2. Select an iPhone simulator or a real iPhone.
+3. Build and run the project.
 
-## Технологии
+For Game Center features, use a real device or a simulator/account setup that supports Game Center authentication.
 
-- `Xcode`
-- `Swift`
-- `SceneKit`
+## Current Status
 
-Приоритет: чистый и рабочий `MVP` без лишней архитектурной сложности.
+This is a playable prototype. The main gameplay loop is already in place: start a run, dodge traffic, earn coins, lose on collision, restart and improve the score.
 
-## Ожидаемый результат
-
-Нужен рабочий прототип, который запускается на `iPhone` и уже содержит:
-
-- старт
-- бег
-- уклонение
-- столкновение
-- счёт
-- проигрыш
-- рестарт
-
-## Текущее состояние репозитория
-
-- точка входа проекта переведена на `SceneKit`
-- текущий прототип уже работает как простой `3D endless runner`
-- в проекте есть `3` полосы, бег в глубину, препятствия, счёт и рестарт
-- сцена оформлена как тёмное заброшенное метро с `OBJ`-моделями окружения и пропсов
-- документация зафиксирована, чтобы другой разработчик быстро понял рамки задачи
+The project is still open for future improvements like more polished UI, more vehicles, additional environments, missions, upgrades and better visual effects.
