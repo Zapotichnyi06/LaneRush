@@ -38,13 +38,29 @@ Each scene has its own mood, lighting and road-side details.
 - GameKit
 - Xcode
 
-## How to Run
+## Requirements
 
-1. Open `LaneRush.xcodeproj` in Xcode.
-2. Select an iPhone simulator or a real iPhone.
-3. Build and run the project.
+- Xcode 26.4 or later
+- iOS 26.4 or later
+- macOS with Xcode support
 
-For Game Center features, use a real device or a simulator/account setup that supports Game Center authentication.
+## Getting Started
+
+Clone the repository:
+
+```bash
+git clone https://github.com/Zapotichnyi06/LaneRush.git
+cd LaneRush
+open LaneRush.xcodeproj
+```
+
+1. Select an iPhone simulator or a physical device.
+2. Configure code signing if required.
+3. Press `Cmd + R` to build and run the game.
+
+## Game Center
+
+An authenticated Game Center account is required to use online leaderboards. Use a physical device or a compatible simulator for testing.
 
 ## Current Status
 
